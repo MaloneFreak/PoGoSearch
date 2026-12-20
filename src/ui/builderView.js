@@ -13,7 +13,7 @@ import {
   WILD_EXCLUSIONS,
 } from '../data/keywords.js';
 import { t } from '../data/i18n.js';
-import { compressDexIds, normalizeText } from '../core/queryEngine.js';
+import { compressDexIds, getSpeciesIndex, normalizeText } from '../core/queryEngine.js';
 import { icon } from './icons.js';
 
 function esc(str) {
@@ -36,6 +36,9 @@ export function createBuilderView(ctx) {
     speciesExclude: false,
     tagWithHash: true,
     acOpen: false,
+    // Values typed into inputs that are not in the query yet, keyed by input id.
+    // Restored after every render so a re-render never wipes what the user typed.
+    drafts: {},
   };
 
   function getSingleKeywordState(key) {
@@ -207,7 +210,7 @@ export function createBuilderView(ctx) {
     ctx.onQueryChange();
   }
 
-  function upsertRangeClause(rangeKey, min, max, negated = false) {
+  function upsertRangeClause(rangeKey, min, max, negated = false, { deferRender = false } = {}) {
     ctx.pushUndo();
     const clauses = ctx.query.clauses;
     const idx = clauses.findIndex(
@@ -215,9 +218,10 @@ export function createBuilderView(ctx) {
     );
     const hasMin = min !== '' && min !== null && !Number.isNaN(Number(min));
     const hasMax = max !== '' && max !== null && !Number.isNaN(Number(max));
+    const done = deferRender ? ctx.renderSoon : ctx.onQueryChange;
     if (!hasMin && !hasMax) {
       if (idx !== -1) clauses.splice(idx, 1);
-      ctx.onQueryChange();
+      done();
       return;
     }
     const term = {
@@ -229,7 +233,16 @@ export function createBuilderView(ctx) {
     };
     if (idx !== -1) clauses[idx].terms = [term];
     else clauses.push({ terms: [term] });
-    ctx.onQueryChange();
+    done();
+  }
+
+  // Applies the values of a min/max input pair to the query. Does nothing when the
+  // values already match the query, so blur + Apply click do not add two undo steps.
+  function commitRangeInputs(rangeKey, minId, maxId, minVal, maxVal, opts) {
+    for (const id of [minId, maxId]) if (id) delete local.drafts[id];
+    const cur = getRangeValues(rangeKey);
+    if (String(cur.min) === String(minVal ?? '').trim() && String(cur.max) === String(maxVal ?? '').trim()) return;
+    upsertRangeClause(rangeKey, minVal, maxVal, false, opts);
   }
 
   function getRangeValues(rangeKey, negated = false) {
@@ -395,13 +408,9 @@ export function createBuilderView(ctx) {
     const norm = normalizeText(q);
     if (!norm) return [];
     const results = [];
-    for (const sp of ctx.pokedex) {
+    for (const { sp, en, de } of getSpeciesIndex(ctx.pokedex).entries) {
       const idStr = String(sp.id);
-      if (
-        idStr === norm ||
-        normalizeText(sp.en).includes(norm) ||
-        normalizeText(sp.de).includes(norm)
-      ) {
+      if (idStr === norm || en.includes(norm) || de.includes(norm)) {
         results.push(sp);
         if (results.length >= 10) break;
       }
@@ -917,6 +926,30 @@ export function createBuilderView(ctx) {
     container.innerHTML =
       ctx.query.mode === 'friends' ? renderFriendsMode(uiLang) : renderStorageMode(uiLang);
 
+    // Keep typed values across renders. The quick filter and species search keep their own state.
+    container.querySelectorAll('input.input[id]').forEach((inp) => {
+      if (inp.id === 'builder-qf' || inp.id === 'sp-input') return;
+      if (local.drafts[inp.id] !== undefined) inp.value = local.drafts[inp.id];
+      inp.addEventListener('input', () => {
+        local.drafts[inp.id] = inp.value;
+      });
+    });
+
+    // Range inputs apply themselves when they lose focus or the user presses Enter,
+    // so tapping another filter never discards a value that was typed but not applied.
+    container.querySelectorAll('[data-action="apply-range"]').forEach((btn) => {
+      const { range, min: minId, max: maxId } = btn.dataset;
+      for (const id of [minId, maxId]) {
+        const inp = id ? container.querySelector(`#${id}`) : null;
+        if (!inp) continue;
+        inp.addEventListener('change', () => {
+          const minVal = minId ? container.querySelector(`#${minId}`)?.value ?? '' : '';
+          const maxVal = maxId ? container.querySelector(`#${maxId}`)?.value ?? '' : '';
+          commitRangeInputs(range, minId, maxId, minVal, maxVal, { deferRender: true });
+        });
+      }
+    });
+
     // Quick filter
     const qf = container.querySelector('#builder-qf');
     if (qf) {
@@ -1026,6 +1059,7 @@ export function createBuilderView(ctx) {
           const val = inp ? inp.value.trim() : '';
           if (!val) return;
           ctx.pushUndo();
+          delete local.drafts['move-custom'];
           ctx.query.clauses.push({
             terms: [{ kind: 'move', slot: local.moveSlot, value: val, negated: el.dataset.neg === '1' }],
           });
@@ -1042,6 +1076,8 @@ export function createBuilderView(ctx) {
           const maxV = container.querySelector('#dex-max')?.value;
           if (!minV && !maxV) return;
           ctx.pushUndo();
+          delete local.drafts['dex-min'];
+          delete local.drafts['dex-max'];
           const ids = [];
           const lo = minV ? Number(minV) : null;
           const hi = maxV ? Number(maxV) : null;
@@ -1079,10 +1115,10 @@ export function createBuilderView(ctx) {
           }
           ctx.onQueryChange();
         } else if (act === 'apply-range') {
-          const rKey = el.dataset.range;
-          const minEl = el.dataset.min ? container.querySelector(`#${el.dataset.min}`) : null;
-          const maxEl = el.dataset.max ? container.querySelector(`#${el.dataset.max}`) : null;
-          upsertRangeClause(rKey, minEl ? minEl.value : '', maxEl ? maxEl.value : '', false);
+          const { range, min: minId, max: maxId } = el.dataset;
+          const minVal = minId ? (local.drafts[minId] ?? container.querySelector(`#${minId}`)?.value ?? '') : '';
+          const maxVal = maxId ? (local.drafts[maxId] ?? container.querySelector(`#${maxId}`)?.value ?? '') : '';
+          commitRangeInputs(range, minId, maxId, minVal, maxVal);
         } else if (act === 'league-cap') {
           upsertRangeClause('cp', el.dataset.min, el.dataset.max, false);
         } else if (act === 'range-preset') {
@@ -1105,6 +1141,7 @@ export function createBuilderView(ctx) {
           const val = inp ? inp.value.trim() : '';
           if (!val) return;
           ctx.pushUndo();
+          delete local.drafts['tag-input'];
           ctx.query.clauses.push({
             terms: [{ kind: 'tag', value: val, noHash: !local.tagWithHash, negated: el.dataset.neg === '1' }],
           });

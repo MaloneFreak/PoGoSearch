@@ -37,6 +37,8 @@ let explainOpen = false;
 let deferredInstallPrompt = null;
 let copyFlashTimer = null;
 let justCopied = false;
+let renderQueued = false;
+let pointerPressed = false;
 
 function applyThemeAndLang() {
   document.documentElement.setAttribute('data-theme', prefs.theme);
@@ -95,6 +97,32 @@ function setTab(tab) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+// Renders on the next task, and never while a mouse button or finger is down.
+// A value committed on blur (mousedown on a chip blurs the input) must not rebuild
+// the DOM before mouseup, or the browser drops the click on the chip.
+function flushQueuedRender() {
+  if (renderQueued && !pointerPressed) render();
+}
+
+function renderSoon() {
+  renderQueued = true;
+  setTimeout(flushQueuedRender, 0);
+}
+
+for (const evt of ['pointerdown', 'mousedown']) {
+  document.addEventListener(evt, () => (pointerPressed = true), true);
+}
+for (const evt of ['pointerup', 'mouseup', 'pointercancel', 'dragend']) {
+  document.addEventListener(
+    evt,
+    () => {
+      pointerPressed = false;
+      setTimeout(flushQueuedRender, 0);
+    },
+    true
+  );
+}
+
 const ctx = {
   prefs,
   pokedex: pokedexData,
@@ -103,6 +131,7 @@ const ctx = {
   },
   pushUndo,
   onQueryChange: () => render(),
+  renderSoon,
   loadQuery,
   setTab,
   copyText,
@@ -285,8 +314,19 @@ function renderMobileNav() {
 }
 
 function render() {
+  renderQueued = false;
   applyThemeAndLang();
   const ui = prefs.uiLang;
+
+  // Remember which field had focus so the rebuilt DOM can give it back.
+  const active = document.activeElement;
+  const focusId = active && active.id && root.contains(active) ? active.id : null;
+  let selection = null;
+  try {
+    if (active && active.selectionStart != null) selection = [active.selectionStart, active.selectionEnd];
+  } catch {
+    selection = null;
+  }
 
   root.innerHTML = `
     <div class="app-shell">
@@ -309,6 +349,20 @@ function render() {
   else if (activeTab === 'saved') savedView.render(host);
 
   bindGlobalEvents();
+
+  if (focusId && (!document.activeElement || document.activeElement === document.body)) {
+    const el = document.getElementById(focusId);
+    if (el) {
+      el.focus({ preventScroll: true });
+      if (selection) {
+        try {
+          el.setSelectionRange(selection[0], selection[1]);
+        } catch {
+          // number inputs do not support selection ranges
+        }
+      }
+    }
+  }
 }
 
 function bindGlobalEvents() {
@@ -449,7 +503,8 @@ window.addEventListener('beforeinstallprompt', (e) => {
   render();
 });
 
-if ('serviceWorker' in navigator) {
+// The service worker is generated at build time (see scripts/serviceWorkerPlugin.mjs).
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });

@@ -10,6 +10,7 @@ import {
   detectDelimiter,
   normalizeCollection,
   parseCSVText,
+  resolveSpecies,
 } from '../src/core/csvParser.js';
 import { serializeQuery } from '../src/core/queryEngine.js';
 
@@ -98,5 +99,16 @@ describe('csvParser — format detection & normalization', () => {
     expect(serializeQuery(buildSelectedRowsQuery(selected, pokedex, { mode: 'family' }), 'pt', pokedex)).toBe('+Charizard,+Mewtwo');
     expect(serializeQuery(buildSelectedRowsQuery(selected, pokedex, { mode: 'cpExact' }), 'pt')).toBe('6,150&pc2889,pc4178');
     expect(serializeQuery(buildSelectedRowsQuery([selected[0]], pokedex, { mode: 'cpExact' }), 'en')).toBe('6&cp2889');
+  });
+});
+
+describe('csvParser — species resolution', () => {
+  it('resolves species by Dex number, EN or DE name, and names with form words', () => {
+    expect(resolveSpecies('6', '', pokedex).en).toBe('Charizard');
+    expect(resolveSpecies('', 'Glurak', pokedex).en).toBe('Charizard');
+    expect(resolveSpecies('', 'charizard', pokedex).id).toBe(6);
+    expect(resolveSpecies('', 'Alolan Vulpix', pokedex).id).toBe(37);
+    expect(resolveSpecies('', 'Shadow Mewtwo (Armored)', pokedex).id).toBe(150);
+    expect(resolveSpecies('', 'Missingno', pokedex)).toBeNull();
   });
 });
