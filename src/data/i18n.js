@@ -38,8 +38,11 @@ export const I18N = {
       toggleNotHint: 'Clique em um chip para inverter (!)',
       chars: 'caracteres',
       applyRaw: 'Aplicar ao construtor',
-      savedPromptTitle: 'Nome da pesquisa:',
+      savedPromptTitle: 'Salvar pesquisa',
       savedPromptDefault: 'Minha pesquisa',
+      savedNameLabel: 'Nome da pesquisa',
+      savedNotesLabel: 'Anotação (opcional)',
+      cancel: 'Cancelar',
       savedSuccess: 'Pesquisa salva!',
       loadedToast: 'Pesquisa carregada no construtor!',
     },
@@ -468,8 +471,11 @@ export const I18N = {
       toggleNotHint: 'Click a chip to negate (!)',
       chars: 'chars',
       applyRaw: 'Apply to builder',
-      savedPromptTitle: 'Search name:',
+      savedPromptTitle: 'Save search',
       savedPromptDefault: 'My search',
+      savedNameLabel: 'Search name',
+      savedNotesLabel: 'Notes (optional)',
+      cancel: 'Cancel',
       savedSuccess: 'Search saved!',
       loadedToast: 'Loaded into builder!',
     },
@@ -898,8 +904,11 @@ export const I18N = {
       toggleNotHint: 'Klicke auf einen Chip zum Negieren (!)',
       chars: 'Zeichen',
       applyRaw: 'Im Generator öffnen',
-      savedPromptTitle: 'Name der Suche:',
+      savedPromptTitle: 'Suche speichern',
       savedPromptDefault: 'Meine Suche',
+      savedNameLabel: 'Name der Suche',
+      savedNotesLabel: 'Notiz (optional)',
+      cancel: 'Abbrechen',
       savedSuccess: 'Suche gespeichert!',
       loadedToast: 'In den Generator geladen!',
     },
@@ -1293,7 +1302,7 @@ export const I18N = {
 };
 
 export function t(uiLang, path, vars = {}) {
-  const dict = I18N[uiLang] || I18N.pt;
+  const dict = I18N[uiLang] || I18N.en;
   const parts = path.split('.');
   let cur = dict;
   for (const p of parts) {

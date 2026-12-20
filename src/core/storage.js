@@ -1,13 +1,33 @@
+import { SUPPORTED_LANGS } from '../data/keywords.js';
+
 const PREFS_KEY = 'pogosearch_prefs_v1';
 const SAVED_KEY = 'pogosearch_saved_v1';
 const CSV_KEY = 'pogosearch_csv_v1';
 
-const DEFAULT_PREFS = {
-  uiLang: 'pt',
-  searchLang: 'pt',
-  syncLang: true,
-  theme: 'light',
-};
+/**
+ * Picks the best initial language from the browser's preferred locales,
+ * falling back to English when none of the supported languages match.
+ */
+export function detectDefaultLang(languages = null) {
+  let list = [];
+  if (Array.isArray(languages)) {
+    list = languages;
+  } else if (typeof languages === 'string' && languages) {
+    list = [languages];
+  } else if (typeof navigator !== 'undefined') {
+    if (Array.isArray(navigator.languages) && navigator.languages.length) {
+      list = navigator.languages;
+    } else if (navigator.language) {
+      list = [navigator.language];
+    }
+  }
+  for (const tag of list) {
+    if (typeof tag !== 'string') continue;
+    const base = tag.trim().toLowerCase().split(/[-_]/)[0];
+    if (SUPPORTED_LANGS.includes(base)) return base;
+  }
+  return 'en';
+}
 
 function safeRead(key, fallback) {
   try {
@@ -28,9 +48,19 @@ function safeWrite(key, value) {
   }
 }
 
-export function loadPrefs() {
+export function loadPrefs(languages = null) {
+  const defaultLang = detectDefaultLang(languages);
   const stored = safeRead(PREFS_KEY, null);
-  return { ...DEFAULT_PREFS, ...(stored || {}) };
+  const merged = {
+    uiLang: defaultLang,
+    searchLang: defaultLang,
+    syncLang: true,
+    theme: 'light',
+    ...(stored && typeof stored === 'object' ? stored : {}),
+  };
+  if (!SUPPORTED_LANGS.includes(merged.uiLang)) merged.uiLang = defaultLang;
+  if (!SUPPORTED_LANGS.includes(merged.searchLang)) merged.searchLang = defaultLang;
+  return merged;
 }
 
 export function savePrefs(prefs) {

@@ -57,8 +57,10 @@ The app also has a light and a dark theme.
 Replace these files and keep the same names. GitHub Pages publishes the new icons after the next push to `main`.
 
 - `public/favicon.svg`: browser tab icon (vector)
-- `public/icons/icon-192.png`: PWA icon, 192×192
-- `public/icons/icon-512.png`: PWA icon, 512×512
+- `public/icons/icon-192.png`: PWA icon (`purpose: "any"`), 192×192
+- `public/icons/icon-512.png`: PWA icon (`purpose: "any"`), 512×512
+- `public/icons/icon-maskable-192.png`: Android maskable icon with safe-zone padding, 192×192
+- `public/icons/icon-maskable-512.png`: Android maskable icon with safe-zone padding, 512×512
 - `public/icons/apple-touch-icon.png`: iOS icon, 180×180
 
 ## Local development

@@ -207,7 +207,7 @@ export function createCsvView(ctx) {
               <span class="badge">${esc(local.fileName)} · ${st.totalRows} ${esc(t(uiLang, 'csv.rowsLoaded'))}</span>
               <span class="badge">delim: ${local.delimiter === '\t' ? 'TAB' : esc(local.delimiter)}</span>
             </div>
-            <button type="button" class="btn btn-sm" data-action="toggle-mapper">${esc(t(uiLang, 'csv.columnMapper'))} ${icon('chevronDown', 14)}</button>
+            <button type="button" class="btn btn-sm" data-action="toggle-mapper" aria-expanded="${local.mapperOpen ? 'true' : 'false'}">${esc(t(uiLang, 'csv.columnMapper'))} ${icon('chevronDown', 14)}</button>
           </div>
           ${
             local.mapperOpen
@@ -245,8 +245,8 @@ export function createCsvView(ctx) {
             <div class="row-inline" style="justify-content:space-between;">
               <h3>${esc(t(uiLang, 'csv.ownedTitle'))}</h3>
               <div class="seg-pills">
-                <button type="button" class="seg-btn ${!local.ownedFamily ? 'active' : ''}" data-action="owned-mode" data-fam="0">${esc(t(uiLang, 'csv.dexMode'))}</button>
-                <button type="button" class="seg-btn ${local.ownedFamily ? 'active' : ''}" data-action="owned-mode" data-fam="1">${esc(t(uiLang, 'csv.familyMode'))}</button>
+                <button type="button" class="seg-btn ${!local.ownedFamily ? 'active' : ''}" aria-pressed="${!local.ownedFamily ? 'true' : 'false'}" data-action="owned-mode" data-fam="0">${esc(t(uiLang, 'csv.dexMode'))}</button>
+                <button type="button" class="seg-btn ${local.ownedFamily ? 'active' : ''}" aria-pressed="${local.ownedFamily ? 'true' : 'false'}" data-action="owned-mode" data-fam="1">${esc(t(uiLang, 'csv.familyMode'))}</button>
               </div>
             </div>
             <p>${esc(t(uiLang, 'csv.ownedDesc'))}</p>
@@ -302,7 +302,7 @@ export function createCsvView(ctx) {
             <div class="seg-pills">
               ${['all', 'caught', 'missing', 'shiny']
                 .map(
-                  (f) => `<button type="button" class="seg-btn ${local.tableFilter === f ? 'active' : ''}" data-action="tbl-filter" data-val="${f}">${esc(
+                  (f) => `<button type="button" class="seg-btn ${local.tableFilter === f ? 'active' : ''}" aria-pressed="${local.tableFilter === f ? 'true' : 'false'}" data-action="tbl-filter" data-val="${f}">${esc(
                     t(uiLang, `csv.filter${f[0].toUpperCase() + f.slice(1)}`)
                   )}</button>`
                 )

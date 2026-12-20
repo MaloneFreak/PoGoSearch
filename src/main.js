@@ -1,3 +1,4 @@
+import './styles/fonts.css';
 import './styles/index.css';
 import pokedexData from './data/pokedex.json';
 import { LANG_LABELS, SUPPORTED_LANGS } from './data/keywords.js';
@@ -174,7 +175,7 @@ function renderHeader() {
           ${navItems
             .map(
               ([id, ic, label]) =>
-                `<button type="button" class="nav-btn ${activeTab === id ? 'active' : ''}" data-action="tab" data-tab="${id}">${icon(ic, 16)}<span>${esc(label)}</span></button>`
+                `<button type="button" class="nav-btn ${activeTab === id ? 'active' : ''}" ${activeTab === id ? 'aria-current="page"' : ''} data-action="tab" data-tab="${id}">${icon(ic, 16)}<span>${esc(label)}</span></button>`
             )
             .join('')}
         </nav>
@@ -187,13 +188,85 @@ function renderHeader() {
           <select class="lang-select" id="ui-lang-select" aria-label="${esc(t(ui, 'uiLangLabel'))}">
             ${SUPPORTED_LANGS.map((l) => `<option value="${l}" ${prefs.uiLang === l ? 'selected' : ''}>${LANG_LABELS[l]}</option>`).join('')}
           </select>
-          <button type="button" class="icon-btn" data-action="toggle-theme" title="${esc(
+          <button type="button" class="icon-btn" data-action="toggle-theme" aria-pressed="${prefs.theme === 'dark' ? 'true' : 'false'}" aria-label="${esc(
+            t(ui, prefs.theme === 'dark' ? 'themeLight' : 'themeDark')
+          )}" title="${esc(
             t(ui, prefs.theme === 'dark' ? 'themeLight' : 'themeDark')
           )}">${icon(prefs.theme === 'dark' ? 'sun' : 'moon', 18)}</button>
         </div>
       </div>
     </header>
   `;
+}
+
+function openSaveModal(queryStr) {
+  let dialog = document.getElementById('save-dialog');
+  if (!dialog) {
+    dialog = document.createElement('dialog');
+    dialog.id = 'save-dialog';
+    dialog.className = 'save-dialog';
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+    document.body.appendChild(dialog);
+  }
+  const ui = prefs.uiLang;
+  dialog.setAttribute('aria-labelledby', 'save-dialog-title');
+  dialog.innerHTML = `
+    <form class="save-dialog-form" id="save-dialog-form" method="dialog">
+      <div class="save-dialog-head">
+        <h2 class="save-dialog-title" id="save-dialog-title">${esc(t(ui, 'console.savedPromptTitle'))}</h2>
+        <button type="button" class="icon-btn" id="save-dialog-close" aria-label="${esc(t(ui, 'console.cancel'))}">${icon('x', 16)}</button>
+      </div>
+      <div class="save-dialog-preview">${esc(queryStr)}</div>
+      <div>
+        <label class="field-label" for="save-modal-name">${esc(t(ui, 'console.savedNameLabel'))}</label>
+        <input id="save-modal-name" class="input" type="text" maxlength="120" required value="${esc(
+          t(ui, 'console.savedPromptDefault')
+        )}" placeholder="${esc(t(ui, 'saved.namePlaceholder'))}" />
+      </div>
+      <div>
+        <label class="field-label" for="save-modal-notes">${esc(t(ui, 'console.savedNotesLabel'))}</label>
+        <input id="save-modal-notes" class="input" type="text" maxlength="400" placeholder="${esc(
+          t(ui, 'saved.notesPlaceholder')
+        )}" />
+      </div>
+      <div class="save-dialog-actions">
+        <button type="button" class="btn" id="save-dialog-cancel">${esc(t(ui, 'console.cancel'))}</button>
+        <button type="submit" class="btn btn-primary">${icon('saved', 15)}<span>${esc(t(ui, 'console.save'))}</span></button>
+      </div>
+    </form>
+  `;
+
+  const closeBtn = dialog.querySelector('#save-dialog-close');
+  const cancelBtn = dialog.querySelector('#save-dialog-cancel');
+  const form = dialog.querySelector('#save-dialog-form');
+  const nameInp = dialog.querySelector('#save-modal-name');
+  const notesInp = dialog.querySelector('#save-modal-notes');
+
+  closeBtn?.addEventListener('click', () => dialog.close());
+  cancelBtn?.addEventListener('click', () => dialog.close());
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = nameInp?.value.trim();
+    if (!name) {
+      nameInp?.focus();
+      return;
+    }
+    const notes = notesInp?.value.trim() || '';
+    savedView.addSaved(name, notes, query);
+    dialog.close();
+    showToast(t(prefs.uiLang, 'console.savedSuccess'));
+    if (activeTab === 'saved') render();
+  });
+
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+
+  if (nameInp) {
+    nameInp.focus();
+    nameInp.select();
+  }
 }
 
 function renderConsole() {
@@ -209,7 +282,7 @@ function renderConsole() {
       const label = explainTerm(term, ui, pokedexData);
       activeChips.push(`
         <span class="active-chip ${term.negated ? 'is-neg' : ''}" title="${esc(t(ui, 'console.toggleNotHint'))}">
-          <button type="button" style="border:none;background:transparent;color:inherit;padding:0;font-weight:600;font-size:inherit;" data-action="flip-term" data-ci="${ci}" data-ti="${ti}">${esc(label)}</button>
+          <button type="button" style="border:none;background:transparent;color:inherit;padding:0;font-weight:600;font-size:inherit;" aria-pressed="${term.negated ? 'mixed' : 'true'}" data-action="flip-term" data-ci="${ci}" data-ti="${ti}">${esc(label)}</button>
           <button type="button" class="chip-x" data-action="rm-term" data-ci="${ci}" data-ti="${ti}" aria-label="${esc(t(ui, 'builder.remove'))}">${icon('x', 12)}</button>
         </span>
       `);
@@ -220,14 +293,14 @@ function renderConsole() {
     <section class="query-console" aria-label="Live query console">
       <div class="console-top">
         <div class="mode-pills">
-          <button type="button" class="mode-pill ${query.mode === 'storage' ? 'active' : ''}" data-action="set-mode" data-mode="storage">${esc(t(ui, 'modes.storage'))}</button>
-          <button type="button" class="mode-pill ${query.mode === 'friends' ? 'active' : ''}" data-action="set-mode" data-mode="friends">${esc(t(ui, 'modes.friends'))}</button>
+          <button type="button" class="mode-pill ${query.mode === 'storage' ? 'active' : ''}" aria-pressed="${query.mode === 'storage' ? 'true' : 'false'}" data-action="set-mode" data-mode="storage">${esc(t(ui, 'modes.storage'))}</button>
+          <button type="button" class="mode-pill ${query.mode === 'friends' ? 'active' : ''}" aria-pressed="${query.mode === 'friends' ? 'true' : 'false'}" data-action="set-mode" data-mode="friends">${esc(t(ui, 'modes.friends'))}</button>
         </div>
         <div class="game-lang-group">
           <span class="game-lang-label">${esc(t(ui, 'gameLangLabel'))}:</span>
           <div class="seg-pills">
             ${SUPPORTED_LANGS.map(
-              (l) => `<button type="button" class="seg-btn ${gameLang === l ? 'active' : ''}" data-action="set-game-lang" data-lang="${l}">${LANG_LABELS[l]}</button>`
+              (l) => `<button type="button" class="seg-btn ${gameLang === l ? 'active' : ''}" aria-pressed="${gameLang === l ? 'true' : 'false'}" data-action="set-game-lang" data-lang="${l}">${LANG_LABELS[l]}</button>`
             ).join('')}
           </div>
         </div>
@@ -248,12 +321,12 @@ function renderConsole() {
       </div>
 
       <div class="console-footer">
-        <button type="button" class="console-tool-btn" data-action="toggle-edit">${icon('edit', 14)}<span>${esc(t(ui, editingRaw ? 'console.doneRaw' : 'console.editRaw'))}</span></button>
+        <button type="button" class="console-tool-btn" data-action="toggle-edit" aria-pressed="${editingRaw ? 'true' : 'false'}">${icon('edit', 14)}<span>${esc(t(ui, editingRaw ? 'console.doneRaw' : 'console.editRaw'))}</span></button>
         <button type="button" class="console-tool-btn" data-action="undo" ${undoStack.length ? '' : 'disabled'}>${icon('undo', 14)}<span>${esc(t(ui, 'console.undo'))}</span></button>
         <button type="button" class="console-tool-btn" data-action="clear-all" ${queryStr ? '' : 'disabled'}>${icon('trash', 14)}<span>${esc(t(ui, 'console.clear'))}</span></button>
         <button type="button" class="console-tool-btn" data-action="quick-save" ${queryStr ? '' : 'disabled'}>${icon('saved', 14)}<span>${esc(t(ui, 'console.save'))}</span></button>
         <button type="button" class="console-tool-btn" data-action="share" ${queryStr ? '' : 'disabled'}>${icon('share', 14)}<span>${esc(t(ui, 'console.share'))}</span></button>
-        <button type="button" class="console-tool-btn" data-action="toggle-explain" ${explanations.length ? '' : 'disabled'}>${icon('info', 14)}<span>${esc(t(ui, 'console.explanationTitle'))}</span></button>
+        <button type="button" class="console-tool-btn" data-action="toggle-explain" aria-expanded="${explainOpen && explanations.length ? 'true' : 'false'}" ${explanations.length ? '' : 'disabled'}>${icon('info', 14)}<span>${esc(t(ui, 'console.explanationTitle'))}</span></button>
         <span class="char-badge">${queryStr.length} ${esc(t(ui, 'console.chars'))}</span>
       </div>
 
@@ -307,7 +380,7 @@ function renderMobileNav() {
     ${items
       .map(
         ([id, ic, label]) =>
-          `<button type="button" class="mobile-nav-btn ${activeTab === id ? 'active' : ''}" data-action="tab" data-tab="${id}">${icon(ic, 20)}<span>${esc(label)}</span></button>`
+          `<button type="button" class="mobile-nav-btn ${activeTab === id ? 'active' : ''}" ${activeTab === id ? 'aria-current="page"' : ''} data-action="tab" data-tab="${id}">${icon(ic, 20)}<span>${esc(label)}</span></button>`
       )
       .join('')}
   </nav>`;
@@ -460,11 +533,7 @@ function bindGlobalEvents() {
       } else if (act === 'quick-save') {
         const str = serializeQuery(query, prefs.searchLang, pokedexData);
         if (!str) return;
-        const name = window.prompt(t(prefs.uiLang, 'console.savedPromptTitle'), t(prefs.uiLang, 'console.savedPromptDefault'));
-        if (name && name.trim()) {
-          savedView.addSaved(name.trim(), '', query);
-          showToast(t(prefs.uiLang, 'console.savedSuccess'));
-        }
+        openSaveModal(str);
       } else if (act === 'share') {
         const encoded = encodeQueryToHash(query);
         if (!encoded) return;

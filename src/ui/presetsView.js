@@ -64,7 +64,7 @@ export function createPresetsView(ctx) {
               <span class="field-label" style="margin:0;">${esc(t(uiLang, 'presets.targetLabel'))}</span>
               <div class="seg-pills">
                 ${SUPPORTED_LANGS.map(
-                  (l) => `<button type="button" class="seg-btn ${local.targetLang === l ? 'active' : ''}" data-action="tr-lang" data-lang="${l}">${LANG_LABELS[l]}</button>`
+                  (l) => `<button type="button" class="seg-btn ${local.targetLang === l ? 'active' : ''}" aria-pressed="${local.targetLang === l ? 'true' : 'false'}" data-action="tr-lang" data-lang="${l}">${LANG_LABELS[l]}</button>`
                 ).join('')}
               </div>
             </div>
@@ -98,7 +98,7 @@ export function createPresetsView(ctx) {
       </div>
       <div class="cat-jump-bar" style="margin-bottom:14px;">
         ${PRESET_CATS.map(
-          (c) => `<button type="button" class="jump-pill" style="${
+          (c) => `<button type="button" class="jump-pill" aria-pressed="${local.category === c ? 'true' : 'false'}" style="${
             local.category === c ? 'background:var(--accent);color:var(--accent-text);border-color:var(--accent);' : ''
           }" data-action="preset-cat" data-cat="${c}">${esc(t(uiLang, `presets.cats.${c}`))}</button>`
         ).join('')}

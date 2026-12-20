@@ -324,6 +324,54 @@ export function createBuilderView(ctx) {
     ctx.onQueryChange();
   }
 
+  function chipAriaPressed(state) {
+    if (state === 'inc') return 'true';
+    if (state === 'exc') return 'mixed';
+    return 'false';
+  }
+
+  function chipStateSr(state, uiLang) {
+    if (state === 'inc') return `<span class="sr-only"> (${esc(t(uiLang, 'builder.include'))})</span>`;
+    if (state === 'exc') return `<span class="sr-only"> (${esc(t(uiLang, 'builder.exclude'))})</span>`;
+    return '';
+  }
+
+  function getMoveTypeState(typeKey) {
+    const slot = local.moveSlot || '';
+    for (const c of ctx.query.clauses) {
+      if (
+        c.terms.length === 1 &&
+        c.terms[0].kind === 'move' &&
+        c.terms[0].moveType === typeKey &&
+        (c.terms[0].slot || '') === slot
+      ) {
+        return c.terms[0].negated ? 'exc' : 'inc';
+      }
+    }
+    return '';
+  }
+
+  function toggleMoveType(typeKey) {
+    ctx.pushUndo();
+    const slot = local.moveSlot || '';
+    const clauses = ctx.query.clauses;
+    const idx = clauses.findIndex(
+      (c) =>
+        c.terms.length === 1 &&
+        c.terms[0].kind === 'move' &&
+        c.terms[0].moveType === typeKey &&
+        (c.terms[0].slot || '') === slot
+    );
+    if (idx === -1) {
+      clauses.push({ terms: [{ kind: 'move', slot, moveType: typeKey, value: typeKey, negated: false }] });
+    } else if (!clauses[idx].terms[0].negated) {
+      clauses[idx].terms[0].negated = true;
+    } else {
+      clauses.splice(idx, 1);
+    }
+    ctx.onQueryChange();
+  }
+
   function filterMatches(uiLang, catId, extraWords = []) {
     const q = normalizeText(local.quickFilter);
     if (!q) return true;
@@ -337,10 +385,10 @@ export function createBuilderView(ctx) {
       .map((key) => {
         const st = getSingleKeywordState(key);
         const cls = st === 'inc' ? 'state-inc' : st === 'exc' ? 'state-exc' : '';
-        const badge = st === 'inc' ? icon('check', 13) : st === 'exc' ? '<span class="chip-bang">!</span>' : '';
-        return `<button type="button" class="filter-chip ${cls}" data-action="kw" data-key="${key}">${badge}<span>${esc(
+        const badge = st === 'inc' ? icon('check', 13) : st === 'exc' ? '<span class="chip-bang" aria-hidden="true">!</span>' : '';
+        return `<button type="button" class="filter-chip ${cls}" aria-pressed="${chipAriaPressed(st)}" data-action="kw" data-key="${key}">${badge}<span>${esc(
           t(uiLang, `keywords.${key}`)
-        )}</span></button>`;
+        )}</span>${chipStateSr(st, uiLang)}</button>`;
       })
       .join('')}</div>`;
   }
@@ -393,7 +441,7 @@ export function createBuilderView(ctx) {
     const isOpen = local.openCats.has(id) || Boolean(local.quickFilter.trim());
     const cnt = countTermsInCategory(id);
     return `<section class="cat-card ${isOpen ? 'open' : ''} ${span2 ? 'span-2' : ''}" id="cat-${id}">
-      <button type="button" class="cat-head" data-action="toggle-cat" data-cat="${id}">
+      <button type="button" class="cat-head" aria-expanded="${isOpen ? 'true' : 'false'}" data-action="toggle-cat" data-cat="${id}">
         <span class="cat-head-left">
           <span>${esc(t(uiLang, `builder.categories.${id}`))}</span>
           ${cnt ? `<span class="cat-count">${cnt}</span>` : ''}
@@ -510,13 +558,14 @@ export function createBuilderView(ctx) {
       const ivRows = ['attack', 'defense', 'ivhp']
         .map((statKey) => {
           const cur = getIvRange(statKey);
+          const statLabel = t(uiLang, `builder.ivs.${statKey}`);
           const btns = [0, 1, 2, 3, 4]
             .map((v) => {
               const active = cur.min !== null && cur.max !== null && v >= cur.min && v <= cur.max;
-              return `<button type="button" class="iv-btn ${active ? 'active' : ''}" data-action="iv" data-stat="${statKey}" data-val="${v}">${v}</button>`;
+              return `<button type="button" class="iv-btn ${active ? 'active' : ''}" aria-pressed="${active ? 'true' : 'false'}" aria-label="${esc(statLabel)} ${v}" data-action="iv" data-stat="${statKey}" data-val="${v}">${v}</button>`;
             })
             .join('');
-          return `<div class="iv-row"><span class="iv-stat-name">${esc(t(uiLang, `builder.ivs.${statKey}`))}</span>${btns}</div>`;
+          return `<div class="iv-row"><span class="iv-stat-name">${esc(statLabel)}</span>${btns}</div>`;
         })
         .join('');
       const body = `
@@ -526,8 +575,8 @@ export function createBuilderView(ctx) {
             ${STARS.map((s) => {
               const st = getStarState(s);
               const cls = st === 'inc' ? 'state-inc' : st === 'exc' ? 'state-exc' : '';
-              const badge = st === 'inc' ? icon('check', 13) : st === 'exc' ? '<span class="chip-bang">!</span>' : '';
-              return `<button type="button" class="filter-chip ${cls}" data-action="star" data-star="${s}">${badge}<span>${s}</span></button>`;
+              const badge = st === 'inc' ? icon('check', 13) : st === 'exc' ? '<span class="chip-bang" aria-hidden="true">!</span>' : '';
+              return `<button type="button" class="filter-chip ${cls}" aria-pressed="${chipAriaPressed(st)}" data-action="star" data-star="${s}">${badge}<span>${s}</span>${chipStateSr(st, uiLang)}</button>`;
             }).join('')}
           </div>
         </div>
@@ -587,25 +636,25 @@ export function createBuilderView(ctx) {
       const body = `
         <div class="row-inline" style="justify-content:space-between;">
           <div class="seg-pills">
-            <button type="button" class="seg-btn ${local.typeMode === '' ? 'active' : ''}" data-action="type-mode" data-val="">${esc(t(uiLang, 'builder.types.modeType'))}</button>
-            <button type="button" class="seg-btn ${local.typeMode === '<' ? 'active' : ''}" data-action="type-mode" data-val="<">${esc(t(uiLang, 'builder.types.modeWeak'))}</button>
-            <button type="button" class="seg-btn ${local.typeMode === '>' ? 'active' : ''}" data-action="type-mode" data-val=">">${esc(t(uiLang, 'builder.types.modeStrong'))}</button>
+            <button type="button" class="seg-btn ${local.typeMode === '' ? 'active' : ''}" aria-pressed="${local.typeMode === '' ? 'true' : 'false'}" data-action="type-mode" data-val="">${esc(t(uiLang, 'builder.types.modeType'))}</button>
+            <button type="button" class="seg-btn ${local.typeMode === '<' ? 'active' : ''}" aria-pressed="${local.typeMode === '<' ? 'true' : 'false'}" data-action="type-mode" data-val="<">${esc(t(uiLang, 'builder.types.modeWeak'))}</button>
+            <button type="button" class="seg-btn ${local.typeMode === '>' ? 'active' : ''}" aria-pressed="${local.typeMode === '>' ? 'true' : 'false'}" data-action="type-mode" data-val=">">${esc(t(uiLang, 'builder.types.modeStrong'))}</button>
           </div>
           <div class="seg-pills">
-            <button type="button" class="seg-btn ${local.typeJoin === 'or' ? 'active' : ''}" data-action="type-join" data-val="or">${esc(t(uiLang, 'builder.joinOr'))}</button>
-            <button type="button" class="seg-btn ${local.typeJoin === 'and' ? 'active' : ''}" data-action="type-join" data-val="and">${esc(t(uiLang, 'builder.joinAnd'))}</button>
+            <button type="button" class="seg-btn ${local.typeJoin === 'or' ? 'active' : ''}" aria-pressed="${local.typeJoin === 'or' ? 'true' : 'false'}" data-action="type-join" data-val="or">${esc(t(uiLang, 'builder.joinOr'))}</button>
+            <button type="button" class="seg-btn ${local.typeJoin === 'and' ? 'active' : ''}" aria-pressed="${local.typeJoin === 'and' ? 'true' : 'false'}" data-action="type-join" data-val="and">${esc(t(uiLang, 'builder.joinAnd'))}</button>
           </div>
         </div>
         <div class="chip-grid">
           ${TYPE_LIST.map((tk) => {
             const st = getTypeState(tk);
             const cls = st === 'inc' ? 'state-inc' : st === 'exc' ? 'state-exc' : '';
-            const badge = st === 'exc' ? '<span class="chip-bang">!</span>' : '';
+            const badge = st === 'exc' ? '<span class="chip-bang" aria-hidden="true">!</span>' : '';
             const pfx = local.typeMode ? esc(local.typeMode) : '';
-            return `<button type="button" class="filter-chip ${cls}" data-action="type" data-type="${tk}">
+            return `<button type="button" class="filter-chip ${cls}" aria-pressed="${chipAriaPressed(st)}" data-action="type" data-type="${tk}">
               <span class="type-dot" style="background:${TYPE_COLORS[tk]}"></span>${badge}<span>${pfx}${esc(
                 t(uiLang, `types.${tk}`)
-              )}</span>
+              )}</span>${chipStateSr(st, uiLang)}
             </button>`;
           }).join('')}
         </div>
@@ -625,22 +674,30 @@ export function createBuilderView(ctx) {
 
     // 6. Moves & Slots
     if (filterMatches(uiLang, 'moves', ['ataque', 'move', 'attacke', '@special', 'especial', 'spezial', 'clima', 'weather', 'wetter', 'aventura', 'adventure'])) {
+      const advState = getSingleKeywordState('adventureeffect');
+      const advCls = advState === 'inc' ? 'state-inc' : advState === 'exc' ? 'state-exc' : '';
+      const advBadge = advState === 'inc' ? icon('check', 13) : advState === 'exc' ? '<span class="chip-bang" aria-hidden="true">!</span>' : '';
       const body = `
         <div>
           <span class="field-label">${esc(t(uiLang, 'builder.moves.slotLabel'))}</span>
           <div class="seg-pills">
-            <button type="button" class="seg-btn ${local.moveSlot === '' ? 'active' : ''}" data-action="move-slot" data-val="">${esc(t(uiLang, 'builder.moves.slotAny'))}</button>
-            <button type="button" class="seg-btn ${local.moveSlot === '1' ? 'active' : ''}" data-action="move-slot" data-val="1">${esc(t(uiLang, 'builder.moves.slot1'))}</button>
-            <button type="button" class="seg-btn ${local.moveSlot === '2' ? 'active' : ''}" data-action="move-slot" data-val="2">${esc(t(uiLang, 'builder.moves.slot2'))}</button>
-            <button type="button" class="seg-btn ${local.moveSlot === '3' ? 'active' : ''}" data-action="move-slot" data-val="3">${esc(t(uiLang, 'builder.moves.slot3'))}</button>
+            <button type="button" class="seg-btn ${local.moveSlot === '' ? 'active' : ''}" aria-pressed="${local.moveSlot === '' ? 'true' : 'false'}" data-action="move-slot" data-val="">${esc(t(uiLang, 'builder.moves.slotAny'))}</button>
+            <button type="button" class="seg-btn ${local.moveSlot === '1' ? 'active' : ''}" aria-pressed="${local.moveSlot === '1' ? 'true' : 'false'}" data-action="move-slot" data-val="1">${esc(t(uiLang, 'builder.moves.slot1'))}</button>
+            <button type="button" class="seg-btn ${local.moveSlot === '2' ? 'active' : ''}" aria-pressed="${local.moveSlot === '2' ? 'true' : 'false'}" data-action="move-slot" data-val="2">${esc(t(uiLang, 'builder.moves.slot2'))}</button>
+            <button type="button" class="seg-btn ${local.moveSlot === '3' ? 'active' : ''}" aria-pressed="${local.moveSlot === '3' ? 'true' : 'false'}" data-action="move-slot" data-val="3">${esc(t(uiLang, 'builder.moves.slot3'))}</button>
           </div>
         </div>
         <div>
           <span class="field-label">${esc(t(uiLang, 'builder.moves.typeLabel'))}</span>
           <div class="chip-grid">
-            ${TYPE_LIST.map((tk) => `<button type="button" class="filter-chip" data-action="add-move-type" data-type="${tk}">
-              <span class="type-dot" style="background:${TYPE_COLORS[tk]}"></span><span>@${local.moveSlot}${esc(t(uiLang, `types.${tk}`))}</span>
-            </button>`).join('')}
+            ${TYPE_LIST.map((tk) => {
+              const st = getMoveTypeState(tk);
+              const cls = st === 'inc' ? 'state-inc' : st === 'exc' ? 'state-exc' : '';
+              const badge = st === 'exc' ? '<span class="chip-bang" aria-hidden="true">!</span>' : '';
+              return `<button type="button" class="filter-chip ${cls}" aria-pressed="${chipAriaPressed(st)}" data-action="add-move-type" data-type="${tk}">
+              <span class="type-dot" style="background:${TYPE_COLORS[tk]}"></span>${badge}<span>@${local.moveSlot}${esc(t(uiLang, `types.${tk}`))}</span>${chipStateSr(st, uiLang)}
+            </button>`;
+            }).join('')}
           </div>
         </div>
         <div>
@@ -660,7 +717,7 @@ export function createBuilderView(ctx) {
             <button type="button" class="btn btn-sm" data-action="add-move-flag" data-flag="weather">${esc(t(uiLang, 'builder.moves.weather'))}</button>
             <button type="button" class="btn btn-sm" data-action="add-move-second" data-neg="1">${esc(t(uiLang, 'builder.moves.hasSecond'))}</button>
             <button type="button" class="btn btn-sm" data-action="add-move-second" data-neg="0">${esc(t(uiLang, 'builder.moves.noSecond'))}</button>
-            <button type="button" class="filter-chip ${getSingleKeywordState('adventureeffect') === 'inc' ? 'state-inc' : getSingleKeywordState('adventureeffect') === 'exc' ? 'state-exc' : ''}" data-action="kw" data-key="adventureeffect">${esc(t(uiLang, 'builder.moves.adventureEffect'))}</button>
+            <button type="button" class="filter-chip ${advCls}" aria-pressed="${chipAriaPressed(advState)}" data-action="kw" data-key="adventureeffect">${advBadge}<span>${esc(t(uiLang, 'builder.moves.adventureEffect'))}</span>${chipStateSr(advState, uiLang)}</button>
           </div>
         </div>
       `;
@@ -749,10 +806,10 @@ export function createBuilderView(ctx) {
       const body = `<div class="chip-grid">${REGION_LIST.map((r) => {
         const st = getRegionState(r);
         const cls = st === 'inc' ? 'state-inc' : st === 'exc' ? 'state-exc' : '';
-        const badge = st === 'inc' ? icon('check', 13) : st === 'exc' ? '<span class="chip-bang">!</span>' : '';
-        return `<button type="button" class="filter-chip ${cls}" data-action="region" data-region="${r}">${badge}<span>${esc(
+        const badge = st === 'inc' ? icon('check', 13) : st === 'exc' ? '<span class="chip-bang" aria-hidden="true">!</span>' : '';
+        return `<button type="button" class="filter-chip ${cls}" aria-pressed="${chipAriaPressed(st)}" data-action="region" data-region="${r}">${badge}<span>${esc(
           t(uiLang, `regions.${r}`)
-        )}</span></button>`;
+        )}</span>${chipStateSr(st, uiLang)}</button>`;
       }).join('')}</div>`;
       cats.push({ id: 'regions', html: renderCategoryCard('regions', uiLang, body) });
     }
@@ -1037,11 +1094,7 @@ export function createBuilderView(ctx) {
           local.moveSlot = el.dataset.val;
           render(container);
         } else if (act === 'add-move-type') {
-          ctx.pushUndo();
-          ctx.query.clauses.push({
-            terms: [{ kind: 'move', slot: local.moveSlot, moveType: el.dataset.type, value: el.dataset.type }],
-          });
-          ctx.onQueryChange();
+          toggleMoveType(el.dataset.type);
         } else if (act === 'add-move-flag') {
           ctx.pushUndo();
           ctx.query.clauses.push({
