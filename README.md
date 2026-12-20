@@ -1,68 +1,86 @@
 # PoGoSearch
 
-**Construtor visual de pesquisas para Pokémon GO** — funciona no PC e no celular como **PWA instalável e offline**, com suporte completo a **Português (PT-BR)**, **Inglês (EN)** e **Alemão (DE)** tanto na interface quanto nas strings de pesquisa geradas!
+PoGoSearch builds Pokémon GO search strings for you. Pick the filters you want, copy the result and paste it into the search bar of your Pokémon storage. The interface and the generated strings are available in English, Brazilian Portuguese and German.
 
-🌐 **App online (GitHub Pages):** https://malonefreak.github.io/PoGoSearch/  
-📦 **Repositório:** https://github.com/MaloneFreak/PoGoSearch
+It runs in the browser on desktop and mobile, and you can install it as an app (PWA).
 
----
+Open the app: https://malonefreak.github.io/PoGoSearch/
 
-## Principais Recursos / Features
+## Features
 
-- **Construtor visual completo (14 categorias + Lista de Amigos):**
-  - Espécies & Dex (autocomplete com todas as 1.025 espécies em EN/PT/DE, `+família`, faixas numéricas)
-  - Avaliação & IVs (`0*`–`4*`, IVs individuais 0–4, atalhos PvP / Nundo / Hundo)
-  - PC & PS com limites rápidos de Copinha, Grande Liga, Ultra-liga e Liga Mestra
-  - 18 Tipos com modo **Tipo**, **Fraco contra (`<`)** e **Forte contra (`>`)** em **OU (`,`)** ou **E (`&`)**
-  - Status especiais (brilhante, sortudo, sombroso, purificado, lendário, mítico, ultracriatura, traje, fundos, doce GG, etc.)
-  - Ataques por slot (`@`, `@1`, `@2`, `@3`), `@especial`, `@clima`, 2º ataque (`!@3move` / `@3move`) e Efeito de Aventura
-  - Dinamax, Gigamax e níveis de Ataque Max / Guarda Max / Espírito Max
-  - Evolução & Mega (níveis 0–4, fusão, evolução por troca, nova entrada na Dex)
-  - Origem / Encontro (reides, chocado, pesquisa, LBG, Rocket, retrato, trocado + macro "Capturado na natureza")
-  - Regiões (Kanto a Paldea), Companheiro & Doces (`docekm`, `total`, `totaldoce`), Idade / Ano / Distância, Tamanho & Gênero e Etiquetas (`#tag`)
-  - **Tri-state nos chips:** 1 clique inclui (verde), 2 cliques exclui com `!` (coral), 3 cliques remove
-- **Importação de Pokédex & Coleção via CSV (100% local / offline):**
-  - Detecta automaticamente **PokeGenie**, **Calcy IV**, **Pokédex Simples** (`,` / `;` / `Tab`, UTF-8 BOM)
-  - Mapeador manual de colunas para CSVs personalizados
-  - Modelos prontos para baixar e botão **Carregar exemplo**
-  - Geradores inteligentes: espécies conhecidas (Dex ou `+família`), faltantes na Pokédex por região, Shiny Dex faltante, limpeza segura de duplicados e seleção manual (inclusive `Dex + PC exato`)
-- **Modelos Prontos & Tradutor/Inspetor de Strings:**
-  - 12 presets úteis (limpeza segura, PvP, Nundo, 100 km+, 2016–2019, Max Battle, Frustração, Amigos, etc.)
-  - Cole qualquer string para detectar o idioma, traduzir entre PT-BR / EN / DE e receber avisos de sintaxe
-- **Pesquisas Salvas & Compartilhamento:**
-  - Salva offline no `localStorage` com exportação/importação JSON
-  - Botão **Compartilhar** gera link direto `#q=...` com a pesquisa embutida
-- **Temas claro e escuro** + **PWA offline instalável**
+### Search builder
 
----
+The builder has 14 filter categories, plus a separate mode for the friend list:
 
-## Como instalar como App (PWA)
+- Species and Pokédex numbers, with autocomplete for all 1,025 species, evolution families (`+name`) and number ranges
+- Appraisal stars (`0*` to `4*`), individual IVs from 0 to 4, and shortcuts for PvP, nundo and hundo
+- CP and HP ranges, with quick caps for Little Cup, Great League, Ultra League and Master League
+- All 18 types, as the Pokémon's own type, weak against (`<`) or strong against (`>`), combined with OR (`,`) or AND (`&`)
+- Special status: shiny, lucky, shadow, purified, legendary, mythical, Ultra Beast, costume, backgrounds, Candy XL and more
+- Moves by slot (`@`, `@1`, `@2`, `@3`), `@special`, `@weather`, second charged move and adventure effects
+- Dynamax, Gigantamax and the Max Move, Max Guard and Max Spirit levels
+- Evolution and Mega: evolve, new Pokédex entry, trade evolution, fusion and Mega level 0 to 4
+- Origin: raids, eggs, research, GO Battle League, Team GO Rocket, snapshots and trades, plus a shortcut for Pokémon caught in the wild
+- Regions from Kanto to Paldea, buddy level and candy distance, age, year and distance, size, gender, and tags (`#tag`)
 
-- **PC (Chrome / Edge):** abra o site e clique no ícone de instalação na barra de endereços (ou no botão *Instalar app* no cabeçalho).
-- **Android (Chrome):** menu `⋮` → *Instalar aplicativo* / *Adicionar à tela inicial*.
-- **iPhone / iPad (Safari):** ícone *Compartilhar* → *Adicionar à Tela de Início*.
+Filter chips have three states. The first tap includes the filter, the second excludes it with `!`, and the third removes it.
 
----
+### CSV import
 
-## Como personalizar os ícones e artes
+You can import a Pokédex or collection export and generate searches from it. The file is processed in your browser and stays on your device.
 
-Você pode substituir os arquivos abaixo mantendo os mesmos nomes e o GitHub Pages atualizará o app automaticamente após o `push`:
+- Detects PokeGenie, Calcy IV and simple Pokédex files separated by comma, semicolon or tab, including files with a UTF-8 BOM
+- Manual column mapping for other layouts
+- Downloadable templates and a sample file to try it out
+- Generates searches for the species you own (by Pokédex number or `+family`), species missing from the file by region, missing shinies, safe cleanup of duplicates, and rows you pick by hand, including Pokédex number plus exact CP
 
-- `public/favicon.svg` — ícone vetorial da aba do navegador
-- `public/icons/icon-192.png` — ícone PWA `192×192`
-- `public/icons/icon-512.png` — ícone PWA `512×512`
-- `public/icons/apple-touch-icon.png` — ícone iOS `180×180`
+### Presets and translator
 
----
+There are 12 ready-made searches: safe mass transfer, PvP candidates, nundo hunt, hundos, 100 km+ distance trades, older Lucky candidates (2016 to 2019), new Pokédex evolutions, free trade evolutions, Max Battle ready, shadows with Frustration, 1 km buddies, and friends you can gift or interact with.
 
-## Desenvolvimento local / Local development
+The translator takes any search string, detects its language, converts it between EN, PT-BR and DE, and warns about common syntax mistakes.
+
+### Saved searches
+
+Saved searches stay in your browser's local storage. You can export and import them as JSON. The Share button copies a `#q=...` link that opens the app with the search already loaded.
+
+The app also has a light and a dark theme.
+
+## Install as an app
+
+- Desktop (Chrome or Edge): open the site and click the install icon in the address bar, or the Install app button in the header.
+- Android (Chrome): open the `⋮` menu and choose Install app or Add to Home screen.
+- iPhone and iPad (Safari): tap Share, then Add to Home Screen.
+
+## Custom icons
+
+Replace these files and keep the same names. GitHub Pages publishes the new icons after the next push to `main`.
+
+- `public/favicon.svg`: browser tab icon (vector)
+- `public/icons/icon-192.png`: PWA icon, 192×192
+- `public/icons/icon-512.png`: PWA icon, 512×512
+- `public/icons/apple-touch-icon.png`: iOS icon, 180×180
+
+## Local development
+
+CI uses Node.js 22.
 
 ```bash
 npm install
-npm run dev      # inicia servidor local Vite
-npm test         # executa testes unitários (Vitest)
-npm run build    # gera bundle de produção em dist/
-npm run gen:pokedex  # (opcional) atualiza src/data/pokedex.json via PokeAPI CSV
+npm run dev          # start the Vite dev server
+npm test             # run the unit tests (Vitest)
+npm run build        # build the production bundle into dist/
+npm run gen:pokedex  # optional: rebuild src/data/pokedex.json from PokeAPI data (needs the GitHub CLI)
 ```
 
-> Aviso: PoGoSearch é um projeto independente feito para jogadores e não possui afiliação com Niantic, Scopely ou The Pokémon Company.
+The app has no runtime dependencies. The main folders are:
+
+- `src/core`: query engine (builds, parses and translates strings), CSV parser and local storage
+- `src/data`: search keywords per language, interface text, presets and the Pokédex
+- `src/ui`: the four screens (builder, CSV import, presets, saved searches)
+
+Every push to `main` runs the tests, builds the app and deploys it to GitHub Pages.
+
+## Disclaimer
+
+PoGoSearch is an independent fan project. It is not affiliated with Niantic, Scopely or The Pokémon Company.
