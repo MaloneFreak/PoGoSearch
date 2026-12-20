@@ -2,7 +2,7 @@
 
 PoGoSearch builds Pokémon GO search strings for you. Pick the filters you want, copy the result and paste it into the search bar of your Pokémon storage. The interface and the generated strings are available in English, Brazilian Portuguese and German.
 
-It runs in the browser on desktop and mobile, and you can install it as an app (PWA).
+It runs in the browser on desktop and mobile, works offline after the first visit, and you can install it as an app (PWA).
 
 Open the app: https://malonefreak.github.io/PoGoSearch/
 
@@ -78,6 +78,7 @@ The app has no runtime dependencies. The main folders are:
 - `src/core`: query engine (builds, parses and translates strings), CSV parser and local storage
 - `src/data`: search keywords per language, interface text, presets and the Pokédex
 - `src/ui`: the four screens (builder, CSV import, presets, saved searches)
+- `scripts/serviceWorkerPlugin.mjs`: writes `dist/sw.js` at build time, with every built file listed for offline use and a cache version that changes on each deploy
 
 Every push to `main` runs the tests, builds the app and deploys it to GitHub Pages.
 

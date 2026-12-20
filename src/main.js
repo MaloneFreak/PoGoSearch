@@ -503,7 +503,8 @@ window.addEventListener('beforeinstallprompt', (e) => {
   render();
 });
 
-if ('serviceWorker' in navigator) {
+// The service worker is generated at build time (see scripts/serviceWorkerPlugin.mjs).
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });

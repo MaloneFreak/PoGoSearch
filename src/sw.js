@@ -1,34 +1,32 @@
-const CACHE_NAME = 'pogosearch-v1';
-const CORE_ASSETS = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './favicon.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png',
-];
+// Service worker template. The build (scripts/serviceWorkerPlugin.mjs) replaces the
+// two placeholders below and writes the result to dist/sw.js.
+const CACHE_PREFIX = 'pogosearch-';
+const CACHE_NAME = `${CACHE_PREFIX}__CACHE_VERSION__`;
+const PRECACHE_URLS = self.__PRECACHE_URLS__;
 
+// Cache every file of this build up front, so the app opens offline right after the first visit.
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(CORE_ASSETS).catch(() => Promise.resolve())
-    )
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
+// Delete caches from older builds. Only our own prefix: other apps on the same
+// github.io origin share this CacheStorage.
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -38,33 +36,29 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigations so GitHub Pages updates propagate quickly.
-  if (request.mode === 'navigate' || request.destination === 'document') {
+  // Pages: network first so a new deploy shows up right away, cached index.html when offline.
+  // The network copy is not cached: it may point to assets that only the next service worker has.
+  if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          return response;
-        })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match('./index.html')))
+      fetch(request).catch(() =>
+        caches.open(CACHE_NAME).then((cache) => cache.match('./index.html'))
+      )
     );
     return;
   }
 
-  // Cache-first for static assets with background refresh.
+  // Assets: their names carry a content hash, so the cached copy is always right.
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
+    caches.match(request).then(
+      (cached) =>
+        cached ||
+        fetch(request).then((response) => {
+          if (response.ok) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
           }
           return response;
         })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    )
   );
 });
