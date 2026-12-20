@@ -90,6 +90,108 @@ describe('csvParser — format detection & normalization', () => {
     expect(serializeQuery(missingShinyOwned, 'en')).toBe('1-2');
   });
 
+  it('parses real German PokeGenie export without confusing Index, Datum Gefangen, Staub, or PvP columns', () => {
+    const csv = [
+      'Index,Name,Form,Pokemon,Geschlecht,WP,KP,Angr. IV,Ver. IV,Ausd. IV,Durchschn. IV,Min-Level,Max-Level,Schnelle-Attacke,Sturmattacke,Sturmattacke 2,Scandatum,Datum Gefangen,Gewicht,Größe,Glücks,Crypto/Erlöstes,Favorit,Staub,Rang % (G),Rang # (G),Stat Prod (G),Staub-Kosten (G),Bonbon-Kosten (G),Name (G),Form (G),Cry/Erl (G)',
+      '1,Tentoxa,,73,♀,1239,115,15,15,13,95.6,18.0,18.0,Säure,Blizzard,,"2026-12-18 18:20",,67.27kg,1.8m,0,0,0,2200,27.55%,2968,93.90%,17400,15,Tentoxa,,2',
+      '2,Tentoxa,,73,♂,810,92,,,,51.1,12.0,12.0,Säure,Siedewasser,,"2026-12-18 18:19",01.12.2026,55.0kg,1.6m,0,0,0,1300,10.00%,3500,90.00%,10000,10,Tentoxa,,0',
+      '3,Knuddeluff,,40,♀,952,175,15,15,15,100.0,18.0,18.0,Klaps,Knuddler,,"2026-12-18 18:19",,15.67kg,1.11m,1,0,1,2200,37.83%,1704,95.25%,65400,58,Knuddeluff,,0',
+      '4,Nockchan,,107,♂,938,71,,,,58.9,15.0,15.0,,Feuerschlag,,"2026-12-18 18:19",,49.11kg,1.48m,0,1,0,1900,3.26%,3831,92.42%,41900,39,Nockchan,,1',
+      '5,Georok,Normal,75,♀,1111,95,,,,77.8,22.0,22.0,,,,"2026-12-18 18:19",,7.12kg,0.91m,0,2,0,3000,44.10%,1448,95.67%,59000,52,Georok,Normal,2',
+    ].join('\n');
+
+    const parsed = parseCSVText(csv);
+    const { format, mapping } = detectCSVFormat(parsed.headers, parsed.rows);
+    expect(format).toBe('pokegenie');
+    expect(mapping.dex).toBe(3); // Pokemon (NOT Index at col 0)
+    expect(mapping.name).toBe(1); // Name
+    expect(mapping.cp).toBe(5); // WP
+    expect(mapping.hp).toBe(6); // KP
+    expect(mapping.atk).toBe(7); // Angr. IV
+    expect(mapping.def).toBe(8); // Ver. IV
+    expect(mapping.sta).toBe(9); // Ausd. IV (NOT Staub at col 23)
+    expect(mapping.ivPct).toBe(10); // Durchschn. IV
+    expect(mapping.caught).toBe(-1); // Datum Gefangen must NOT map to caught
+    expect(mapping.shiny).toBe(-1);
+    expect(mapping.lucky).toBe(20); // Glücks
+    expect(mapping.shadow).toBe(21); // Crypto/Erlöstes (NOT Cry/Erl (G))
+    expect(mapping.purified).toBe(21);
+    expect(mapping.favorite).toBe(22); // Favorit
+
+    // Also works identically when detectCSVFormat is called with headers only
+    expect(detectCSVFormat(parsed.headers)).toEqual({ format, mapping });
+
+    const col = normalizeCollection(parsed.rows, mapping, pokedex);
+    expect(col.stats.totalRows).toBe(5);
+    expect(col.stats.ownedRows).toBe(5);
+    expect(col.stats.uniqueSpecies).toBe(4);
+    expect(col.stats.hundoCount).toBe(1);
+    expect(col.stats.shadowCount).toBe(1);
+    expect(col.stats.duplicateCount).toBe(1);
+    expect(col.stats.hasShinyData).toBe(false);
+
+    expect(col.entries[0]).toMatchObject({
+      dex: 73,
+      nameEn: 'Tentacruel',
+      nameDe: 'Tentoxa',
+      cp: 1239,
+      atk: 15,
+      def: 15,
+      sta: 13,
+      ivPct: 95.6,
+      caught: true,
+      shadow: false,
+      purified: false,
+    });
+    expect(col.entries[2].lucky).toBe(true);
+    expect(col.entries[2].favorite).toBe(true);
+    expect(col.entries[3].shadow).toBe(true);
+    expect(col.entries[3].purified).toBe(false);
+    expect(col.entries[4].shadow).toBe(false);
+    expect(col.entries[4].purified).toBe(true);
+
+    expect(serializeQuery(buildOwnedSpeciesQuery(col, pokedex), 'de')).toBe('40,73,75,107');
+    expect(serializeQuery(buildDuplicateCleanupQuery(col), 'de')).toBe(
+      '73&0*,1*,2*&!schillernd&!glücks&!crypto&!favorit'
+    );
+  });
+
+  it('parses English and Portuguese PokeGenie exports with Catch Date and numeric Shadow/Purified enums', () => {
+    const enCsv = [
+      'Index,Name,Form,Pokemon Number,Gender,CP,HP,Atk IV,Def IV,Sta IV,IV Avg,Level Min,Scan Date,Catch Date,Lucky,Shadow/Purified,Favorite,Dust,Name (G)',
+      '1,Mewtwo,,150,,4178,193,15,15,15,100.0,40.0,2026-12-18,,0,1,1,10000,Mewtwo',
+      '2,Dragonite,,149,M,3500,170,,,,84.4,35.0,2026-12-18,2026-01-10,1,2,0,8000,Dragonite',
+    ].join('\n');
+    const parsedEn = parseCSVText(enCsv);
+    const detEn = detectCSVFormat(parsedEn.headers, parsedEn.rows);
+    expect(detEn.format).toBe('pokegenie');
+    expect(detEn.mapping.dex).toBe(3);
+    expect(detEn.mapping.caught).toBe(-1);
+    const colEn = normalizeCollection(parsedEn.rows, detEn.mapping, pokedex);
+    expect(colEn.stats.uniqueSpecies).toBe(2);
+    expect(colEn.stats.shadowCount).toBe(1);
+    expect(colEn.entries[0].shadow).toBe(true);
+    expect(colEn.entries[1].purified).toBe(true);
+    expect(colEn.entries[1].lucky).toBe(true);
+
+    const ptCsv = [
+      'Índice,Nome,Forma,Pokémon,Gênero,PC,PS,IV de Ataque,IV de Defesa,IV de PS,IV Médio,Ataque Rápido,Data da Leitura,Data de Captura,Sortudo,Sombroso/Purificado,Favorito',
+      '1,Gengar,,94,M,2540,128,14,13,15,93.3,Garra Sombria,2026-12-18,,0,1,1',
+      '2,Charizard,,6,M,2889,153,15,15,15,100.0,Giro de Fogo,2026-12-18,10/12/2026,1,2,0',
+    ].join('\n');
+    const parsedPt = parseCSVText(ptCsv);
+    const detPt = detectCSVFormat(parsedPt.headers, parsedPt.rows);
+    expect(detPt.format).toBe('pokegenie');
+    expect(detPt.mapping.dex).toBe(3);
+    expect(detPt.mapping.atk).toBe(7); // IV de Ataque (NOT Ataque Rápido)
+    expect(detPt.mapping.caught).toBe(-1); // Data de Captura must NOT map to caught
+    const colPt = normalizeCollection(parsedPt.rows, detPt.mapping, pokedex);
+    expect(colPt.ownedDexIds).toEqual([6, 94]);
+    expect(colPt.stats.hundoCount).toBe(1);
+    expect(colPt.stats.shadowCount).toBe(1);
+    expect(colPt.entries[1].purified).toBe(true);
+  });
+
   it('builds exact selected row queries (dex, family, exact CP)', () => {
     const selected = [
       { dex: 6, cp: 2889, nameEn: 'Charizard' },

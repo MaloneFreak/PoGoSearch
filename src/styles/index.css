@@ -594,6 +594,12 @@ button {
   background: var(--surface-inset);
 }
 
+.btn:disabled,
+.select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .btn-primary {
   background: var(--accent);
   color: var(--accent-text);

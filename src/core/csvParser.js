@@ -79,77 +79,248 @@ export function parseCSVText(text, explicitDelimiter = null) {
   return { delimiter, headers, rows };
 }
 
+export const CSV_PARSER_VERSION = 2;
+
 const COLUMN_HINTS = {
-  dex: ['pokemon number', 'dex', 'pokedex', 'pokedex number', 'nr', 'no', 'number', 'numero', 'nº', 'id', '#'],
-  name: ['name', 'pokemon', 'species', 'nome', 'especie', 'art'],
-  nickname: ['nickname', 'apelido', 'spitzname'],
+  dex: [
+    'pokemon number', 'numero do pokemon', 'numero de pokemon', 'numero pokemon',
+    'pokedex number', 'pokedex nr', 'pokedex id', 'pokedex',
+    'dex number', 'dex nr', 'dex id', 'dex',
+    'nr', 'no', 'number', 'numero', 'nº', 'n°', 'id', '#',
+  ],
+  name: ['name', 'nome', 'nombre', 'nom', 'species', 'especie', 'art', 'pokemon'],
+  nickname: ['nickname', 'apelido', 'spitzname', 'apodo', 'surnom'],
   cp: ['cp', 'pc', 'wp', 'combat power'],
-  hp: ['hp', 'ps', 'kp'],
-  atk: ['atk iv', 'att iv', 'att', 'atk', 'attack', 'ataque', 'ang', 'angriff', 'a'],
-  def: ['def iv', 'def', 'defense', 'defesa', 'ver', 'verteidigung', 'd'],
-  sta: ['sta iv', 'sta', 'hp iv', 'stamina', 'saude', 'kp iv', 's'],
-  ivPct: ['iv avg', 'iv %', 'iv', 'iv%', 'avg iv', 'iv avg %'],
-  level: ['level min', 'level', 'lvl', 'nivel'],
-  caught: ['caught', 'owned', 'capturado', 'tenho', 'registrado', 'gefangen', 'besitz', 'have', 'registered'],
-  shiny: ['shiny', 'brilhante', 'schillernd'],
-  lucky: ['lucky', 'sortudo', 'glucks', 'glucks-pokemon'],
-  shadow: ['shadow', 'sombroso', 'crypto', 'shadow/purified'],
-  purified: ['purified', 'purificado', 'erlost'],
-  favorite: ['favorite', 'favourite', 'favorito', 'favorit', 'fav'],
-  gender: ['gender', 'genero', 'geschlecht'],
-  form: ['form', 'forma'],
+  hp: ['hp', 'ps', 'kp', 'pv'],
+  atk: [
+    'atk iv', 'att iv', 'angr iv', 'ang iv', 'atq iv',
+    'iv de ataque', 'iv ataque', 'iv atq', 'iv attaque',
+    'att', 'atk', 'angr', 'ang', 'atq', 'attack', 'ataque', 'angriff', 'attaque', 'a',
+  ],
+  def: [
+    'def iv', 'ver iv',
+    'iv de defesa', 'iv defesa', 'iv def', 'iv defensa', 'iv defense',
+    'def', 'ver', 'defense', 'defesa', 'defensa', 'verteidigung', 'd',
+  ],
+  sta: [
+    'sta iv', 'ausd iv', 'hp iv', 'kp iv', 'ps iv', 'est iv',
+    'iv de ps', 'iv ps', 'iv est', 'iv saude', 'iv salud', 'iv endurance',
+    'sta', 'ausd', 'est', 'stamina', 'ausdauer', 'saude', 'salud', 'endurance', 's',
+  ],
+  ivPct: [
+    'iv avg', 'iv avg %', 'avg iv', 'durchschn iv', 'durchschnitt iv',
+    'iv medio', 'iv media', 'media iv', 'iv promedio', 'iv moyenne',
+    'øiv', 'oiv', 'iv %', 'iv%', 'iv',
+  ],
+  level: [
+    'level min', 'min level', 'nivel min', 'nivel minimo', 'niveau min',
+    'level', 'lvl', 'nivel', 'niveau',
+  ],
+  caught: [
+    'caught', 'owned', 'capturado', 'tenho', 'registrado',
+    'gefangen', 'besitz', 'have', 'registered', 'obtenido', 'attrape',
+  ],
+  shiny: ['shiny', 'brilhante', 'schillernd', 'variocolor', 'chromatique'],
+  lucky: ['lucky', 'sortudo', 'glucks', 'glucks pokemon', 'con suerte', 'chanceux'],
+  shadow: [
+    'shadow/purified', 'crypto/erlostes', 'crypto/erlost', 'sombroso/purificado',
+    'oscuro/purificado', 'obscur/purifie',
+    'shadow', 'sombroso', 'crypto', 'oscuro', 'obscur',
+  ],
+  purified: [
+    'shadow/purified', 'crypto/erlostes', 'crypto/erlost', 'sombroso/purificado',
+    'oscuro/purificado', 'obscur/purifie',
+    'purified', 'purificado', 'erlostes', 'erlost', 'purifie',
+  ],
+  favorite: ['favorite', 'favourite', 'favorito', 'favorit', 'fav', 'favori'],
+  gender: ['gender', 'genero', 'geschlecht', 'genre'],
+  form: ['form', 'forma', 'forme'],
   tags: ['tags', 'tag', 'etiquetas'],
 };
 
-function matchHeader(headers, field) {
+function normHeader(h) {
+  return normalizeText(h)
+    .replace(/[._-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function escapeRegex(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasTokenPhrase(normH, phrase) {
+  const re = new RegExp(`(^|[^a-z0-9])${escapeRegex(phrase)}($|[^a-z0-9])`);
+  return re.test(normH);
+}
+
+function isLeagueCol(nh) {
+  return /\((g|u|l|m|gl|ul|ll|ml)\)\s*$/i.test(nh);
+}
+
+function isDateCol(nh) {
+  return (
+    /\b(date|datum|data|fecha|time|zeit|hora|timestamp)\b/.test(nh) ||
+    /(date|datum|timestamp)$/.test(nh)
+  );
+}
+
+function isMoveCol(nh) {
+  return (
+    /\b(move|attacke|schnelle|sturmattacke|rapido|carregado|fast|quick|charge|charged|cargado|immediat|chargee)\b/.test(nh) ||
+    /attacke$/.test(nh)
+  );
+}
+
+function isIndexCol(nh) {
+  return /^(index|indice|row|row id|row number|idx|line|linha|zeile)$/.test(nh);
+}
+
+function isNumericDexColumn(rows, colIdx) {
+  if (!Array.isArray(rows) || !rows.length || colIdx < 0) return false;
+  let checked = 0;
+  let numeric = 0;
+  for (let i = 0; i < rows.length && checked < 30; i++) {
+    const raw = String(rows[i]?.[colIdx] ?? '').trim();
+    if (!raw) continue;
+    checked++;
+    if (/^#?\d{1,4}$/.test(raw)) {
+      const n = parseInt(raw.replace('#', ''), 10);
+      if (n >= 1 && n <= 2000) numeric++;
+    }
+  }
+  return checked > 0 && numeric / checked >= 0.7;
+}
+
+function isDateDataColumn(rows, colIdx) {
+  if (!Array.isArray(rows) || !rows.length || colIdx < 0) return false;
+  let checked = 0;
+  let dateLike = 0;
+  for (let i = 0; i < rows.length && checked < 30; i++) {
+    const raw = String(rows[i]?.[colIdx] ?? '').trim();
+    if (!raw) continue;
+    checked++;
+    if (/^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}/.test(raw)) dateLike++;
+  }
+  return checked > 0 && dateLike / checked >= 0.5;
+}
+
+function matchHeader(normHeaders, field) {
   const hints = COLUMN_HINTS[field] || [];
-  const normHeaders = headers.map((h) => normalizeText(h));
+  const allowed = (nh) => {
+    if (!nh || isLeagueCol(nh) || isDateCol(nh) || isMoveCol(nh)) return false;
+    if (field === 'dex' && isIndexCol(nh)) return false;
+    return true;
+  };
   // Exact match first
   for (const hint of hints) {
-    const idx = normHeaders.findIndex((nh) => nh === hint);
+    const idx = normHeaders.findIndex((nh) => allowed(nh) && nh === hint);
     if (idx !== -1) return idx;
   }
-  // Substring match for multi-char hints
+  // Word-boundary phrase match for multi-char hints (avoids matching 'dex' inside 'index' or 'sta' inside 'staub')
   for (const hint of hints) {
     if (hint.length < 3) continue;
-    const idx = normHeaders.findIndex((nh) => nh.includes(hint));
+    const idx = normHeaders.findIndex((nh) => allowed(nh) && hasTokenPhrase(nh, hint));
     if (idx !== -1) return idx;
   }
   return -1;
 }
 
-export function detectCSVFormat(headers) {
-  const norm = headers.map((h) => normalizeText(h));
-  const has = (name) => norm.some((h) => h === name || h.includes(name));
+export function detectCSVFormat(headers, rows = []) {
+  const normHeaders = headers.map(normHeader);
+  const hasExact = (phrase) => normHeaders.some((h) => h === phrase);
+  const hasPrimaryToken = (phrase) =>
+    normHeaders.some(
+      (h) => !isLeagueCol(h) && !isDateCol(h) && !isMoveCol(h) && !isIndexCol(h) && hasTokenPhrase(h, phrase)
+    );
+  const hasAny = (phrase) => normHeaders.some((h) => h === phrase || hasTokenPhrase(h, phrase));
+
+  const mapping = {};
+  for (const field of Object.keys(COLUMN_HINTS)) {
+    mapping[field] = matchHeader(normHeaders, field);
+  }
+
+  // Fallback for IV %: match any remaining IV column not already used for atk/def/sta
+  if (mapping.ivPct === -1) {
+    const idx = normHeaders.findIndex(
+      (h, i) =>
+        !isLeagueCol(h) &&
+        !isDateCol(h) &&
+        !isMoveCol(h) &&
+        i !== mapping.atk &&
+        i !== mapping.def &&
+        i !== mapping.sta &&
+        hasTokenPhrase(h, 'iv')
+    );
+    if (idx !== -1) mapping.ivPct = idx;
+  }
+
+  // Guard against catch-date columns accidentally matched as boolean 'caught'
+  if (mapping.caught >= 0 && isDateDataColumn(rows, mapping.caught)) {
+    mapping.caught = -1;
+  }
+
+  const hasLeagueCols = normHeaders.some(isLeagueCol);
+  const hasIndexHeader = normHeaders.some(isIndexCol);
 
   let format = 'custom';
-  if (has('pokemon number') || (has('atk iv') && has('def iv')) || has('iv avg')) {
+  if (
+    hasExact('pokemon number') ||
+    hasExact('numero do pokemon') ||
+    hasExact('numero de pokemon') ||
+    hasExact('iv avg') ||
+    hasExact('durchschn iv') ||
+    hasExact('durchschnitt iv') ||
+    hasExact('iv medio') ||
+    hasExact('media iv') ||
+    hasExact('iv promedio') ||
+    hasExact('iv moyenne') ||
+    hasExact('shadow/purified') ||
+    hasExact('crypto/erlostes') ||
+    hasExact('sombroso/purificado') ||
+    hasExact('oscuro/purificado') ||
+    hasExact('obscur/purifie') ||
+    hasAny('scandatum') ||
+    hasExact('scan date') ||
+    hasExact('data da leitura') ||
+    (hasExact('atk iv') && hasExact('def iv')) ||
+    (hasExact('angr iv') && hasExact('ver iv')) ||
+    (hasLeagueCols && (hasIndexHeader || mapping.cp >= 0)) ||
+    (hasIndexHeader && mapping.form >= 0 && mapping.atk >= 0 && mapping.def >= 0 && mapping.sta >= 0)
+  ) {
     format = 'pokegenie';
-  } else if (norm.includes('nr') && (norm.includes('att') || norm.includes('cp') || has('calcy'))) {
+  } else if (
+    hasExact('nr') &&
+    (hasExact('att') || hasExact('ang') || hasExact('cp') || hasExact('wp') || hasExact('pc') || hasExact('øiv') || hasAny('calcy'))
+  ) {
     format = 'calcyiv';
   } else if (
-    has('dex') ||
-    has('pokedex') ||
-    has('capturado') ||
-    has('caught') ||
-    has('owned') ||
-    has('gefangen') ||
-    has('registrado')
+    hasPrimaryToken('dex') ||
+    hasPrimaryToken('pokedex') ||
+    hasPrimaryToken('capturado') ||
+    hasPrimaryToken('caught') ||
+    hasPrimaryToken('owned') ||
+    hasPrimaryToken('gefangen') ||
+    hasPrimaryToken('registrado')
   ) {
     format = 'simple';
   }
 
-  const mapping = {};
-  for (const field of Object.keys(COLUMN_HINTS)) {
-    mapping[field] = matchHeader(headers, field);
-  }
-  // Calcy IV uses 'øiv' or 'iv' without colliding with 'atk iv'
-  if (mapping.ivPct === -1) {
-    const idx = norm.findIndex((h) => h.includes('iv'));
-    if (idx !== -1 && idx !== mapping.atk && idx !== mapping.def && idx !== mapping.sta) {
-      mapping.ivPct = idx;
+  // Localized Poke Genie (e.g. German/PT/FR/ES) exports the Dex # column as "Pokemon" alongside "Name"
+  if (mapping.dex === -1) {
+    const pokemonCol = normHeaders.findIndex(
+      (h) => !isLeagueCol(h) && !isDateCol(h) && (h === 'pokemon' || h === 'pokemon nr' || h === 'pokemon id')
+    );
+    if (pokemonCol !== -1) {
+      const numericData = isNumericDexColumn(rows, pokemonCol);
+      const separateFromName = mapping.name !== -1 && mapping.name !== pokemonCol;
+      if (numericData || (rows.length === 0 && separateFromName && (format === 'pokegenie' || hasIndexHeader))) {
+        mapping.dex = pokemonCol;
+        if (mapping.name === pokemonCol) mapping.name = -1;
+      }
     }
   }
+
   return { format, mapping };
 }
 
@@ -235,15 +406,18 @@ export function normalizeCollection(rows, mapping, pokedex) {
     const formRaw = get(row, 'form');
 
     const sameShadowCol = mapping.shadow >= 0 && mapping.shadow === mapping.purified;
-    const isShadowText = (v) => /shadow|sombroso|crypto/i.test(String(v));
-    const isPurifiedText = (v) => /purified|purificado|erl[oö]st/i.test(String(v));
+    const isShadowText = (v) => /shadow|sombroso|crypto|oscuro|obscur/i.test(String(v));
+    const isPurifiedText = (v) => /purified|purificado|erl[oö]st|purifi[eé]/i.test(String(v));
+    const shadowTrim = String(shadowRaw ?? '').trim();
+    const purifiedTrim = String(purifiedRaw ?? '').trim();
 
+    // Poke Genie encodes combined Shadow/Purified columns numerically: 0 = normal, 1 = shadow, 2 = purified
     const shadowFlag = sameShadowCol
-      ? isShadowText(shadowRaw) || isShadowText(formRaw)
-      : parseBooleanValue(shadowRaw) || isShadowText(shadowRaw) || isShadowText(formRaw);
+      ? shadowTrim === '1' || isShadowText(shadowTrim) || isShadowText(formRaw)
+      : parseBooleanValue(shadowRaw) || isShadowText(shadowTrim) || isShadowText(formRaw);
     const purifiedFlag = sameShadowCol
-      ? isPurifiedText(purifiedRaw) || isPurifiedText(formRaw)
-      : parseBooleanValue(purifiedRaw) || isPurifiedText(purifiedRaw) || isPurifiedText(shadowRaw) || isPurifiedText(formRaw);
+      ? purifiedTrim === '2' || isPurifiedText(purifiedTrim) || isPurifiedText(formRaw)
+      : parseBooleanValue(purifiedRaw) || isPurifiedText(purifiedTrim) || isPurifiedText(shadowTrim) || isPurifiedText(formRaw);
 
     const entry = {
       rowIdx: i,
@@ -294,12 +468,13 @@ export function normalizeCollection(rows, mapping, pokedex) {
       totalRows: entries.length,
       ownedRows: entries.filter((e) => e.caught).length,
       uniqueSpecies: ownedDexSet.size,
-      shinyCount: entries.filter((e) => e.shiny).length,
+      shinyCount: entries.filter((e) => e.caught && e.shiny).length,
       shinySpeciesCount: shinyDexSet.size,
-      hundoCount: entries.filter((e) => e.ivPct !== null && e.ivPct >= 99.5).length,
-      shadowCount: entries.filter((e) => e.shadow).length,
+      hundoCount: entries.filter((e) => e.caught && e.ivPct !== null && e.ivPct >= 99.5).length,
+      shadowCount: entries.filter((e) => e.caught && e.shadow).length,
       duplicateCount,
       hasIvData: entries.some((e) => e.ivPct !== null),
+      hasShinyData: mapping.shiny >= 0,
     },
     ownedDexIds: [...ownedDexSet].sort((a, b) => a - b),
     shinyDexIds: [...shinyDexSet].sort((a, b) => a - b),

@@ -1,6 +1,7 @@
 import { REGION_LIST } from '../data/keywords.js';
 import { t } from '../data/i18n.js';
 import {
+  CSV_PARSER_VERSION,
   SAMPLE_POKEDEX_CSV,
   buildDuplicateCleanupQuery,
   buildMissingDexQuery,
@@ -54,6 +55,7 @@ export function createCsvView(ctx) {
     rows: stored?.rows || [],
     format: stored?.format || '',
     mapping: stored?.mapping || {},
+    manualMapping: Boolean(stored?.manualMapping),
     collection: null,
     mapperOpen: false,
     ownedFamily: false,
@@ -68,6 +70,23 @@ export function createCsvView(ctx) {
   };
 
   if (local.rows.length && local.headers.length) {
+    // Re-run format & column detection when loading a CSV cached by an older parser version
+    if (stored?.parserVersion !== CSV_PARSER_VERSION && !local.manualMapping) {
+      const detected = detectCSVFormat(local.headers, local.rows);
+      local.format = detected.format;
+      local.mapping = detected.mapping;
+      saveStoredCsv({
+        fileName: local.fileName,
+        rawText: local.rawText,
+        delimiter: local.delimiter,
+        headers: local.headers,
+        rows: local.rows,
+        format: local.format,
+        mapping: local.mapping,
+        manualMapping: false,
+        parserVersion: CSV_PARSER_VERSION,
+      });
+    }
     local.collection = normalizeCollection(local.rows, local.mapping, ctx.pokedex);
   }
 
@@ -77,7 +96,7 @@ export function createCsvView(ctx) {
       local.error = 'emptyCsvError';
       return;
     }
-    const detected = detectCSVFormat(parsed.headers);
+    const detected = detectCSVFormat(parsed.headers, parsed.rows);
     local.error = '';
     local.fileName = fileName;
     local.rawText = text;
@@ -86,6 +105,7 @@ export function createCsvView(ctx) {
     local.rows = parsed.rows;
     local.format = detected.format;
     local.mapping = detected.mapping;
+    local.manualMapping = false;
     local.collection = normalizeCollection(local.rows, local.mapping, ctx.pokedex);
     local.selectedRowIds.clear();
     local.page = 0;
@@ -97,6 +117,8 @@ export function createCsvView(ctx) {
       rows: local.rows,
       format: local.format,
       mapping: local.mapping,
+      manualMapping: false,
+      parserVersion: CSV_PARSER_VERSION,
     });
   }
 
@@ -107,6 +129,7 @@ export function createCsvView(ctx) {
     local.rows = [];
     local.format = '';
     local.mapping = {};
+    local.manualMapping = false;
     local.collection = null;
     local.selectedRowIds.clear();
     local.page = 0;
@@ -233,7 +256,7 @@ export function createCsvView(ctx) {
         <div class="kpi-strip">
           <div class="kpi-card"><div class="kpi-val">${st.totalRows}</div><div class="kpi-lbl">${esc(t(uiLang, 'csv.stats.entries'))}</div></div>
           <div class="kpi-card"><div class="kpi-val">${st.uniqueSpecies}<span style="font-size:0.78rem;color:var(--text-muted)">/1025</span></div><div class="kpi-lbl">${esc(t(uiLang, 'csv.stats.unique'))}</div></div>
-          <div class="kpi-card"><div class="kpi-val">${st.shinyCount}</div><div class="kpi-lbl">${esc(t(uiLang, 'csv.stats.shinies'))}</div></div>
+          <div class="kpi-card" ${st.hasShinyData ? '' : `title="${esc(t(uiLang, 'csv.noShinyColHint'))}"`}><div class="kpi-val">${st.hasShinyData ? st.shinyCount : '<span style="color:var(--text-muted)">—</span>'}</div><div class="kpi-lbl">${esc(t(uiLang, 'csv.stats.shinies'))}${st.hasShinyData ? '' : ` <span style="font-weight:500;opacity:.8">(${esc(t(uiLang, 'csv.noShinyColShort'))})</span>`}</div></div>
           <div class="kpi-card"><div class="kpi-val">${st.hundoCount}</div><div class="kpi-lbl">${esc(t(uiLang, 'csv.stats.hundos'))}</div></div>
           <div class="kpi-card"><div class="kpi-val">${st.shadowCount}</div><div class="kpi-lbl">${esc(t(uiLang, 'csv.stats.shadows'))}</div></div>
           <div class="kpi-card"><div class="kpi-val">${st.duplicateCount}</div><div class="kpi-lbl">${esc(t(uiLang, 'csv.stats.duplicates'))}</div></div>
@@ -274,15 +297,23 @@ export function createCsvView(ctx) {
           <div class="smart-card">
             <div class="row-inline" style="justify-content:space-between;">
               <h3>${esc(t(uiLang, 'csv.missingShinyTitle'))}</h3>
-              <select class="select" style="width:auto;padding:4px 8px;font-size:0.78rem;" id="shiny-region-sel">${shinyRegionOptions}</select>
+              <select class="select" style="width:auto;padding:4px 8px;font-size:0.78rem;" id="shiny-region-sel" ${st.hasShinyData ? '' : 'disabled'}>${shinyRegionOptions}</select>
             </div>
-            <p>${esc(t(uiLang, 'csv.missingShinyDesc'))}</p>
-            <label class="toggle-check"><input type="checkbox" id="shiny-owned-only" ${local.shinyOwnedOnly ? 'checked' : ''} /> ${esc(t(uiLang, 'csv.ownedOnlyToggle'))}</label>
-            <div class="smart-preview">${esc(shinyStr || '—')}</div>
-            <div class="row-inline">
-              <button type="button" class="btn btn-primary btn-sm" data-action="copy-smart" data-kind="missingShiny" ${shinyStr ? '' : 'disabled'}>${icon('copy', 14)}<span>${esc(t(uiLang, 'csv.copyString'))}</span></button>
-              <button type="button" class="btn btn-sm" data-action="send-smart" data-kind="missingShiny" ${shinyStr ? '' : 'disabled'}>${esc(t(uiLang, 'csv.sendToBuilder'))}</button>
-            </div>
+            <p>${esc(st.hasShinyData ? t(uiLang, 'csv.missingShinyDesc') : t(uiLang, 'csv.noShinyColHint'))}</p>
+            ${
+              st.hasShinyData
+                ? `<label class="toggle-check"><input type="checkbox" id="shiny-owned-only" ${local.shinyOwnedOnly ? 'checked' : ''} /> ${esc(t(uiLang, 'csv.ownedOnlyToggle'))}</label>
+                   <div class="smart-preview">${esc(shinyStr || '—')}</div>
+                   <div class="row-inline">
+                     <button type="button" class="btn btn-primary btn-sm" data-action="copy-smart" data-kind="missingShiny" ${shinyStr ? '' : 'disabled'}>${icon('copy', 14)}<span>${esc(t(uiLang, 'csv.copyString'))}</span></button>
+                     <button type="button" class="btn btn-sm" data-action="send-smart" data-kind="missingShiny" ${shinyStr ? '' : 'disabled'}>${esc(t(uiLang, 'csv.sendToBuilder'))}</button>
+                   </div>`
+                : `<div class="smart-preview">—</div>
+                   <div class="row-inline">
+                     <button type="button" class="btn btn-primary btn-sm" data-action="copy-smart" data-kind="missingShiny" disabled>${icon('copy', 14)}<span>${esc(t(uiLang, 'csv.copyString'))}</span></button>
+                     <button type="button" class="btn btn-sm" data-action="send-smart" data-kind="missingShiny" disabled>${esc(t(uiLang, 'csv.sendToBuilder'))}</button>
+                   </div>`
+            }
           </div>
 
           <div class="smart-card">
@@ -343,9 +374,10 @@ export function createCsvView(ctx) {
                     ? pageRows
                         .map((e) => {
                           const checked = local.selectedRowIds.has(e.rowIdx);
+                          const hasTripleIv = e.atk !== null && e.def !== null && e.sta !== null;
                           const ivTxt =
                             e.ivPct !== null
-                              ? `${e.ivPct.toFixed(1)}%${e.atk !== null ? ` (${e.atk}/${e.def}/${e.sta})` : ''}`
+                              ? `${e.ivPct.toFixed(1)}%${hasTripleIv ? ` (${e.atk}/${e.def}/${e.sta})` : ''}`
                               : '—';
                           const badges = [];
                           if (e.shiny) badges.push(`<span class="badge badge-amber">★ ${esc(t(uiLang, 'keywords.shiny'))}</span>`);
@@ -422,6 +454,7 @@ export function createCsvView(ctx) {
     container.querySelectorAll('[data-map-field]').forEach((sel) => {
       sel.addEventListener('change', () => {
         local.mapping[sel.dataset.mapField] = Number(sel.value);
+        local.manualMapping = true;
         local.collection = normalizeCollection(local.rows, local.mapping, ctx.pokedex);
         saveStoredCsv({
           fileName: local.fileName,
@@ -431,6 +464,8 @@ export function createCsvView(ctx) {
           rows: local.rows,
           format: local.format,
           mapping: local.mapping,
+          manualMapping: true,
+          parserVersion: CSV_PARSER_VERSION,
         });
         render(container);
       });
