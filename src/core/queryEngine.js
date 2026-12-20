@@ -72,13 +72,32 @@ function getLocalizedEntry(map, key, lang) {
   return entry[lang] ?? entry.en ?? key;
 }
 
+const speciesIndexCache = new WeakMap();
+
+// Lookup tables for a Pokédex array, built once per array and reused.
+// byName keeps the first species (in Dex order) that uses a name in EN or DE.
+export function getSpeciesIndex(pokedex) {
+  let index = speciesIndexCache.get(pokedex);
+  if (index) return index;
+  const byId = new Map();
+  const byName = new Map();
+  const entries = [];
+  for (const sp of pokedex) {
+    const en = normalizeText(sp.en);
+    const de = normalizeText(sp.de);
+    byId.set(sp.id, sp);
+    if (!byName.has(en)) byName.set(en, sp);
+    if (!byName.has(de)) byName.set(de, sp);
+    entries.push({ sp, en, de });
+  }
+  index = { byId, byName, entries };
+  speciesIndexCache.set(pokedex, index);
+  return index;
+}
+
 function lookupSpeciesByAnyName(name, pokedex) {
   if (!pokedex || !name) return null;
-  const target = normalizeText(name);
-  for (const sp of pokedex) {
-    if (normalizeText(sp.en) === target || normalizeText(sp.de) === target) return sp;
-  }
-  return null;
+  return getSpeciesIndex(pokedex).byName.get(normalizeText(name)) ?? null;
 }
 
 export function localizeSpeciesName(name, lang, pokedex) {

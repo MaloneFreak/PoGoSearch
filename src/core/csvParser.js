@@ -1,5 +1,5 @@
 import { REGIONS } from '../data/keywords.js';
-import { compressDexIds, localizeSpeciesName, normalizeText } from './queryEngine.js';
+import { compressDexIds, getSpeciesIndex, localizeSpeciesName, normalizeText } from './queryEngine.js';
 
 export function stripBom(text) {
   return String(text ?? '').replace(/^\uFEFF/, '');
@@ -174,27 +174,16 @@ function cleanSpeciesCandidate(rawName) {
 
 export function resolveSpecies(dexRaw, nameRaw, pokedex) {
   const dexNum = parseInt(String(dexRaw ?? '').replace(/[^\d]/g, ''), 10);
-  const byId = new Map(pokedex.map((p) => [p.id, p]));
+  const { byId, byName } = getSpeciesIndex(pokedex);
   if (Number.isInteger(dexNum) && byId.has(dexNum)) {
     return byId.get(dexNum);
   }
 
   if (!nameRaw) return null;
   const exact = normalizeText(nameRaw);
+  if (byName.has(exact)) return byName.get(exact);
   const cleaned = normalizeText(cleanSpeciesCandidate(nameRaw));
-
-  for (const sp of pokedex) {
-    const en = normalizeText(sp.en);
-    const de = normalizeText(sp.de);
-    if (en === exact || de === exact) return sp;
-  }
-  if (cleaned) {
-    for (const sp of pokedex) {
-      const en = normalizeText(sp.en);
-      const de = normalizeText(sp.de);
-      if (en === cleaned || de === cleaned) return sp;
-    }
-  }
+  if (cleaned && byName.has(cleaned)) return byName.get(cleaned);
   return null;
 }
 
@@ -322,7 +311,7 @@ export function normalizeCollection(rows, mapping, pokedex) {
 }
 
 function speciesTermsFromIds(ids, pokedex, { useFamily = false } = {}) {
-  const byId = new Map(pokedex.map((p) => [p.id, p]));
+  const { byId } = getSpeciesIndex(pokedex);
   if (useFamily) {
     const seenFams = new Set();
     const terms = [];

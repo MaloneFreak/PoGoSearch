@@ -6,6 +6,7 @@ import {
   encodeQueryToHash,
   formatDexRangesString,
   formatRange,
+  getSpeciesIndex,
   parseSearchString,
   serializeQuery,
   serializeTerm,
@@ -133,5 +134,14 @@ describe('queryEngine — parsing, translation & warnings', () => {
     expect(encoded.length).toBeGreaterThan(5);
     const decoded = decodeQueryFromHash(`#q=${encoded}`);
     expect(decoded).toEqual(state);
+  });
+});
+
+describe('queryEngine — species index', () => {
+  it('builds the index once per Pokédex and matches names without accents', () => {
+    expect(getSpeciesIndex(pokedex)).toBe(getSpeciesIndex(pokedex));
+    expect(getSpeciesIndex(pokedex).byId.get(669).en).toBe('Flabébé');
+    expect(translateSearchString('flabebe', 'de', 'auto', pokedex).output).toBe('Flabébé');
+    expect(translateSearchString('+glurak', 'en', 'auto', pokedex).output).toBe('+Charizard');
   });
 });
