@@ -1,29 +1,23 @@
 import { t } from '../data/i18n.js';
 import { serializeQuery } from '../core/queryEngine.js';
-import { loadSavedQueries, saveSavedQueries, validateImportedSaved } from '../core/storage.js';
+import { createSavedItem, loadSavedQueries, saveSavedQueries, validateImportedSaved } from '../core/storage.js';
+import { esc } from './common.js';
 import { icon } from './icons.js';
-
-function esc(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 export function createSavedView(ctx) {
   let savedList = loadSavedQueries();
 
+  function persist(list) {
+    savedList = list;
+    const stored = saveSavedQueries(savedList);
+    if (!stored) ctx.toast(t(ctx.prefs.uiLang, 'saved.storageErr'));
+    return stored;
+  }
+
+  /** Returns false when the browser could not store the list. */
   function addSaved(name, notes, state) {
-    const item = {
-      id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name: name.trim(),
-      notes: notes.trim(),
-      state: JSON.parse(JSON.stringify(state)),
-      createdAt: new Date().toISOString(),
-    };
-    savedList = [item, ...savedList];
-    saveSavedQueries(savedList);
+    const item = createSavedItem({ name, notes, state: JSON.parse(JSON.stringify(state)) });
+    return persist([item, ...savedList]);
   }
 
   function render(container) {
@@ -62,7 +56,7 @@ export function createSavedView(ctx) {
                 .map((item) => {
                   const str = serializeQuery(item.state, gameLang, ctx.pokedex);
                   const dateLabel = new Date(item.createdAt).toLocaleDateString(
-                    uiLang === 'pt' ? 'pt-BR' : uiLang === 'de' ? 'de-DE' : 'en-US'
+                    uiLang === 'pt' ? 'pt-BR' : uiLang
                   );
                   return `<article class="saved-card">
                     <div class="saved-head">
@@ -71,12 +65,12 @@ export function createSavedView(ctx) {
                         <span class="saved-meta">${esc(t(uiLang, `modes.${item.state.mode}`))} · ${esc(dateLabel)}</span>
                         ${item.notes ? `<p class="preset-desc" style="margin-top:4px;">${esc(item.notes)}</p>` : ''}
                       </div>
-                      <button type="button" class="icon-btn" data-action="del-saved" data-id="${item.id}" title="${esc(t(uiLang, 'saved.delete'))}">${icon('trash', 16)}</button>
+                      <button type="button" class="icon-btn" data-action="del-saved" data-id="${esc(item.id)}" title="${esc(t(uiLang, 'saved.delete'))}" aria-label="${esc(t(uiLang, 'saved.delete'))}">${icon('trash', 16)}</button>
                     </div>
                     <div class="preset-code">${esc(str)}</div>
                     <div class="row-inline">
-                      <button type="button" class="btn btn-primary btn-sm" data-action="copy-saved" data-id="${item.id}">${icon('copy', 14)}<span>${esc(t(uiLang, 'saved.copy'))}</span></button>
-                      <button type="button" class="btn btn-sm" data-action="load-saved" data-id="${item.id}">${esc(t(uiLang, 'saved.load'))}</button>
+                      <button type="button" class="btn btn-primary btn-sm" data-action="copy-saved" data-id="${esc(item.id)}">${icon('copy', 14)}<span>${esc(t(uiLang, 'saved.copy'))}</span></button>
+                      <button type="button" class="btn btn-sm" data-action="load-saved" data-id="${esc(item.id)}">${esc(t(uiLang, 'saved.load'))}</button>
                     </div>
                   </article>`;
                 })
@@ -94,13 +88,12 @@ export function createSavedView(ctx) {
         try {
           const parsed = JSON.parse(await f.text());
           const valid = validateImportedSaved(parsed);
-          if (!valid) throw new Error('invalid');
-          savedList = [...valid, ...savedList];
-          saveSavedQueries(savedList);
-          ctx.toast(t(uiLang, 'saved.importOk'));
+          if (!valid?.length) throw new Error('invalid');
+          if (persist([...valid, ...savedList])) ctx.toast(t(uiLang, 'saved.importOk'));
           render(container);
         } catch {
           ctx.toast(t(uiLang, 'saved.importErr'));
+          importFile.value = ''; // lets the same file be chosen again after a fix
         }
       });
     }
@@ -109,14 +102,12 @@ export function createSavedView(ctx) {
       el.addEventListener('click', () => {
         const act = el.dataset.action;
         if (act === 'save-now') {
-          const name = container.querySelector('#save-name-inp')?.value || t(uiLang, 'console.savedPromptDefault');
-          const notes = container.querySelector('#save-notes-inp')?.value || '';
-          addSaved(name, notes, ctx.query);
-          ctx.toast(t(uiLang, 'console.savedSuccess'));
+          const name = container.querySelector('#save-name-inp').value.trim() || t(uiLang, 'console.savedPromptDefault');
+          const notes = container.querySelector('#save-notes-inp').value;
+          if (addSaved(name, notes, ctx.query)) ctx.toast(t(uiLang, 'console.savedSuccess'));
           render(container);
         } else if (act === 'del-saved') {
-          savedList = savedList.filter((i) => i.id !== el.dataset.id);
-          saveSavedQueries(savedList);
+          persist(savedList.filter((i) => i.id !== el.dataset.id));
           render(container);
         } else if (act === 'copy-saved') {
           const item = savedList.find((i) => i.id === el.dataset.id);

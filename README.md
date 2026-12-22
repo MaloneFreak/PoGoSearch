@@ -1,6 +1,6 @@
 # PoGoSearch
 
-PoGoSearch builds Pokémon GO search strings for you. Pick the filters you want, copy the result and paste it into the search bar of your Pokémon storage. The interface and the generated strings are available in English, Brazilian Portuguese and German.
+PoGoSearch builds Pokémon GO search strings for you. Pick the filters you want, copy the result and paste it into the search bar of your Pokémon storage. The interface and the generated strings are available in English, Brazilian Portuguese, Spanish and German. Spanish strings come in the two versions the game has, Spain (ES) and Latin America (ES-LA), because many keywords differ (`variocolor` and `brillante`, for example).
 
 It runs in the browser on desktop and mobile, works offline after the first visit, and you can install it as an app (PWA).
 
@@ -32,24 +32,33 @@ You can import a Pokédex or collection export and generate searches from it. Th
 - Detects PokeGenie, Calcy IV and simple Pokédex files separated by comma, semicolon or tab, including files with a UTF-8 BOM
 - Manual column mapping for other layouts
 - Downloadable templates and a sample file to try it out
-- Generates searches for the species you own (by Pokédex number or `+family`), species missing from the file by region, missing shinies, safe cleanup of duplicates, and rows you pick by hand, including Pokédex number plus exact CP
+- Trade wish list: a search with the species (or shinies) you are missing, for a friend to paste in their own game and see what they can give you. It is written in the friend's game language and leaves out what cannot be traded. You can send it as text or as a link.
+- Generates searches for the species you own (by Pokédex number or `+family`), missing shinies, safe cleanup of duplicates, and rows you pick by hand, including Pokédex number plus exact CP
+
+### Raid counters
+
+Choose the raid boss, and the form if it has one. The app looks up its types, works out the weaknesses with the Pokémon GO type chart, and writes a search for your Pokémon with super effective fast and charged attacks. You can leave out attack types, set a minimum CP, and hide Pokémon weak to the boss.
 
 ### Presets and translator
 
 There are 12 ready-made searches: safe mass transfer, PvP candidates, nundo hunt, hundos, 100 km+ distance trades, older Lucky candidates (2016 to 2019), new Pokédex evolutions, free trade evolutions, Max Battle ready, shadows with Frustration, 1 km buddies, and friends you can gift or interact with.
 
-The translator takes any search string, detects its language, converts it between EN, PT-BR and DE, and warns about common syntax mistakes.
+The translator takes any search string, detects its language, converts it between EN, PT-BR, ES, ES-LA and DE, and warns about common syntax mistakes.
 
 ### Saved searches
 
-Saved searches stay in your browser's local storage. You can export and import them as JSON. The Share button copies a `#q=...` link that opens the app with the search already loaded.
+Saved searches stay in your browser's local storage. You can export and import them as JSON.
+
+### Sharing and QR code
+
+The Share button copies a link that opens the app with the search already loaded. On a computer, Send to phone shows that link as a QR code: scan it and copy the search on the phone. Links are compressed, so even a list of half the Pokédex stays under 250 characters. Links made by older versions (`#q=...`) still open.
 
 The app also has a light and a dark theme.
 
 ## Install as an app
 
 - Desktop (Chrome or Edge): open the site and click the install icon in the address bar, or the Install app button in the header.
-- Android (Chrome): open the `⋮` menu and choose Install app or Add to Home screen.
+- Android (Chrome): tap the install button in the header, or open the `⋮` menu and choose Install app or Add to Home screen.
 - iPhone and iPad (Safari): tap Share, then Add to Home Screen.
 
 ## Custom icons
@@ -72,15 +81,15 @@ npm install
 npm run dev          # start the Vite dev server
 npm test             # run the unit tests (Vitest)
 npm run build        # build the production bundle into dist/
-npm run gen:pokedex  # optional: rebuild src/data/pokedex.json from PokeAPI data (needs the GitHub CLI)
+npm run gen:pokedex  # optional: rebuild src/data/pokedex.json from PokeAPI data (needs internet)
 ```
 
-The app has no runtime dependencies. The main folders are:
+The only runtime dependency is [uqr](https://github.com/unjs/uqr), which draws the QR code. The main folders are:
 
-- `src/core`: query engine (builds, parses and translates strings), CSV parser and local storage
-- `src/data`: search keywords per language, interface text, presets and the Pokédex
-- `src/ui`: the four screens (builder, CSV import, presets, saved searches)
-- `scripts/serviceWorkerPlugin.mjs`: writes `dist/sw.js` at build time, with every built file listed for offline use and a cache version that changes on each deploy
+- `src/core`: query engine (builds, parses and translates strings), CSV parser, share links, raid counters and local storage
+- `src/data`: search keywords per language, interface text, presets, type chart and the Pokédex
+- `src/ui`: the five screens (builder, CSV import, raid counters, presets, saved searches), dialogs and the install guide
+- `scripts/serviceWorkerPlugin.mjs`: writes `dist/sw.js` at build time, with the files needed offline and a cache version that changes when they do. The manifest and the icons stay out of the cache, because the browser needs them fresh to install the app
 
 Every push to `main` runs the tests, builds the app and deploys it to GitHub Pages.
 

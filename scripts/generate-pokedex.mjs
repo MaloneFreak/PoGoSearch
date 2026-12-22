@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,12 +6,38 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT_FILE = resolve(__dirname, '../src/data/pokedex.json');
 const MAX_DEX = 1025;
 
-function fetchPokeApiCsv(filename) {
-  return execFileSync(
-    'gh',
-    ['api', `repos/PokeAPI/pokeapi/contents/data/v2/csv/${filename}`, '-H', 'Accept: application/vnd.github.raw'],
-    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-  );
+const POKEAPI_CSV = 'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/';
+
+// PokeAPI language ids. Names equal to the English one are left out of the output.
+const LANGUAGE_IDS = { en: 9, de: 6, es: 7 };
+
+// Names PokeAPI does not have or writes differently from the game. PokeAPI carries no
+// Brazilian Portuguese names, and the game uses a straight apostrophe in some languages.
+// Source: Pokémon GO texts (PokeMiners/pogo_assets), keys pokemon_name_XXXX.
+const NAME_OVERRIDES = {
+  83: { en: "Farfetch'd", es: "Farfetch'd" },
+  772: { pt: 'Tipo Nulo' },
+  865: { en: "Sirfetch'd", pt: 'Sirfetch’d', es: 'Sirfetch’d', es419: "Sirfetch'd" },
+  984: { pt: 'Presa Grande' },
+  985: { pt: 'Cauda Brado' },
+  986: { pt: 'Capuz Bruto' },
+  987: { pt: 'Juba Sopro' },
+  988: { pt: 'Asa Rasteira' },
+  989: { pt: 'Choque Areia' },
+  990: { pt: 'Trilho Férreo' },
+  991: { pt: 'Pacote Férreo' },
+  992: { pt: 'Mãos Férreas' },
+  993: { pt: 'Jugulares Férreas' },
+  994: { pt: 'Mariposa Férrea' },
+  995: { pt: 'Espinhos Férreos' },
+  1005: { pt: 'Lua Estrondo' },
+  1006: { pt: 'Valentia Férrea' },
+};
+
+async function fetchPokeApiCsv(filename) {
+  const response = await fetch(POKEAPI_CSV + filename);
+  if (!response.ok) throw new Error(`${filename}: HTTP ${response.status}`);
+  return parseSimpleCsv(await response.text());
 }
 
 function parseSimpleCsv(text) {
@@ -72,54 +97,75 @@ function parseSimpleCsv(text) {
     });
 }
 
-function main() {
+/** Types per PokeAPI pokemon id, in slot order. Ids above 10000 are alternate forms. */
+function buildTypesByPokemon(typesCsv, pokemonTypesCsv) {
+  const typeNames = new Map(typesCsv.map((row) => [Number(row.id), row.identifier]));
+  const slots = new Map();
+  for (const row of pokemonTypesCsv) {
+    const id = Number(row.pokemon_id);
+    if (!slots.has(id)) slots.set(id, []);
+    slots.get(id).push({ slot: Number(row.slot), type: typeNames.get(Number(row.type_id)) });
+  }
+  return new Map(
+    [...slots].map(([id, list]) => [id, list.sort((a, b) => a.slot - b.slot).map((entry) => entry.type)])
+  );
+}
+
+/** Forms whose types differ from the base form (Mega X, Alola...), used by the raid counters. */
+function buildForms(pokemonCsv, speciesCsv, typesByPokemon) {
+  const speciesIdentifier = new Map(speciesCsv.map((s) => [Number(s.id), s.identifier]));
+  const typeKey = (types) => [...types].sort().join('/');
+  const forms = new Map();
+  for (const row of pokemonCsv) {
+    const speciesId = Number(row.species_id);
+    if (row.is_default === '1' || speciesId > MAX_DEX) continue;
+    const form = row.identifier.slice(speciesIdentifier.get(speciesId).length + 1);
+    if (/totem|gmax/.test(form)) continue;
+    const types = typesByPokemon.get(Number(row.id)) || [];
+    const known = forms.get(speciesId) || [];
+    const taken = [typesByPokemon.get(speciesId) || [], ...known.map((f) => f.t)].map(typeKey);
+    if (!types.length || taken.includes(typeKey(types))) continue;
+    forms.set(speciesId, [...known, { f: form, t: types }]);
+  }
+  return forms;
+}
+
+async function main() {
   console.log('Fetching PokeAPI CSV tables...');
-  const speciesCsv = parseSimpleCsv(fetchPokeApiCsv('pokemon_species.csv'));
-  const namesCsv = parseSimpleCsv(fetchPokeApiCsv('pokemon_species_names.csv'));
-  const typesCsv = parseSimpleCsv(fetchPokeApiCsv('types.csv'));
-  const pokemonTypesCsv = parseSimpleCsv(fetchPokeApiCsv('pokemon_types.csv'));
+  const [speciesCsv, namesCsv, typesCsv, pokemonTypesCsv, pokemonCsv] = await Promise.all(
+    ['pokemon_species.csv', 'pokemon_species_names.csv', 'types.csv', 'pokemon_types.csv', 'pokemon.csv'].map(
+      fetchPokeApiCsv
+    )
+  );
 
-  const typeMap = new Map();
-  for (const t of typesCsv) {
-    typeMap.set(Number(t.id), t.identifier);
-  }
+  const typesByPokemon = buildTypesByPokemon(typesCsv, pokemonTypesCsv);
+  const formsBySpecies = buildForms(pokemonCsv, speciesCsv, typesByPokemon);
 
-  const speciesTypes = new Map();
-  for (const pt of pokemonTypesCsv) {
-    const id = Number(pt.pokemon_id);
-    if (id > MAX_DEX) continue;
-    const typeName = typeMap.get(Number(pt.type_id));
-    if (!typeName) continue;
-    if (!speciesTypes.has(id)) speciesTypes.set(id, []);
-    speciesTypes.get(id).push({ slot: Number(pt.slot), type: typeName });
-  }
-
-  const enNames = new Map();
-  const deNames = new Map();
+  const namesBySpecies = new Map();
   for (const row of namesCsv) {
     const id = Number(row.pokemon_species_id);
-    if (id > MAX_DEX) continue;
-    const langId = Number(row.local_language_id);
-    if (langId === 9) enNames.set(id, row.name);
-    else if (langId === 6) deNames.set(id, row.name);
+    const lang = Object.keys(LANGUAGE_IDS).find((key) => LANGUAGE_IDS[key] === Number(row.local_language_id));
+    if (!lang) continue;
+    if (!namesBySpecies.has(id)) namesBySpecies.set(id, {});
+    namesBySpecies.get(id)[lang] = row.name;
   }
 
   const result = [];
   for (const s of speciesCsv) {
     const id = Number(s.id);
     if (!id || id > MAX_DEX) continue;
-    const types = (speciesTypes.get(id) || [])
-      .sort((a, b) => a.slot - b.slot)
-      .map((entry) => entry.type);
 
-    const entry = {
-      id,
-      en: enNames.get(id) || s.identifier,
-      de: deNames.get(id) || enNames.get(id) || s.identifier,
+    const { en = s.identifier, de = en, ...others } = { ...namesBySpecies.get(id), ...NAME_OVERRIDES[id] };
+    const entry = { id, en, de };
+    for (const [lang, name] of Object.entries(others)) {
+      if (name !== en || lang === 'es419') entry[lang] = name;
+    }
+    Object.assign(entry, {
       gen: Number(s.generation_id),
-      t: types,
+      t: typesByPokemon.get(id) || [],
       fam: Number(s.evolution_chain_id),
-    };
+    });
+    if (formsBySpecies.has(id)) entry.forms = formsBySpecies.get(id);
     if (s.is_legendary === '1') entry.leg = true;
     if (s.is_mythical === '1') entry.myth = true;
     if (s.is_baby === '1') entry.baby = true;
@@ -132,4 +178,4 @@ function main() {
   console.log(`Generated ${OUT_FILE} with ${result.length} species.`);
 }
 
-main();
+await main();

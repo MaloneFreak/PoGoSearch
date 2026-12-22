@@ -1,16 +1,9 @@
 import { PRESETS } from '../data/presets.js';
-import { LANG_LABELS, SUPPORTED_LANGS } from '../data/keywords.js';
+import { LANG_LABELS, LANG_NAMES, SUPPORTED_LANGS } from '../data/keywords.js';
 import { t } from '../data/i18n.js';
 import { normalizeText, serializeQuery, translateSearchString } from '../core/queryEngine.js';
+import { esc, warningText } from './common.js';
 import { icon } from './icons.js';
-
-function esc(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 const PRESET_CATS = ['all', 'cleanup', 'pvp', 'ivs', 'trading', 'evolution', 'battles', 'collection', 'friends'];
 
@@ -21,13 +14,6 @@ export function createPresetsView(ctx) {
     inputStr: '4*&shiny&!shadow&fire',
     targetLang: ctx.prefs.searchLang,
   };
-
-  function renderWarningText(w, uiLang) {
-    if (w.code === 'spaceAfterBang') return t(uiLang, 'warnings.spaceAfterBang');
-    if (w.code === 'parens') return t(uiLang, 'warnings.parens');
-    if (w.code === 'shortcut') return t(uiLang, 'warnings.shortcut', { word: w.word });
-    return w.code;
-  }
 
   function render(container) {
     const uiLang = ctx.prefs.uiLang;
@@ -64,7 +50,7 @@ export function createPresetsView(ctx) {
               <span class="field-label" style="margin:0;">${esc(t(uiLang, 'presets.targetLabel'))}</span>
               <div class="seg-pills">
                 ${SUPPORTED_LANGS.map(
-                  (l) => `<button type="button" class="seg-btn ${local.targetLang === l ? 'active' : ''}" aria-pressed="${local.targetLang === l ? 'true' : 'false'}" data-action="tr-lang" data-lang="${l}">${LANG_LABELS[l]}</button>`
+                  (l) => `<button type="button" class="seg-btn ${local.targetLang === l ? 'active' : ''}" aria-pressed="${local.targetLang === l ? 'true' : 'false'}" title="${esc(LANG_NAMES[l])}" data-action="tr-lang" data-lang="${l}">${LANG_LABELS[l]}</button>`
                 ).join('')}
               </div>
             </div>
@@ -79,7 +65,7 @@ export function createPresetsView(ctx) {
           tr.warnings.length
             ? `<div class="console-warnings" style="margin-top:12px;">
                 ${tr.warnings
-                  .map((w) => `<div class="warn-banner">${icon('warning', 16)}<span>${esc(renderWarningText(w, uiLang))}</span></div>`)
+                  .map((w) => `<div class="warn-banner">${icon('warning', 16)}<span>${esc(warningText(w, uiLang))}</span></div>`)
                   .join('')}
               </div>`
             : ''

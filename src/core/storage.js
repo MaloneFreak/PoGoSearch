@@ -1,32 +1,38 @@
-import { SUPPORTED_LANGS } from '../data/keywords.js';
+import { SUPPORTED_LANGS, UI_LANGS } from '../data/keywords.js';
+import { sanitizeState } from './queryEngine.js';
 
 const PREFS_KEY = 'pogosearch_prefs_v1';
 const SAVED_KEY = 'pogosearch_saved_v1';
 const CSV_KEY = 'pogosearch_csv_v1';
 
+function browserLocales(languages) {
+  if (Array.isArray(languages)) return languages;
+  if (typeof languages === 'string' && languages) return [languages];
+  if (typeof navigator === 'undefined') return [];
+  return navigator.languages?.length ? [...navigator.languages] : [navigator.language];
+}
+
 /**
- * Picks the best initial language from the browser's preferred locales,
+ * Picks the best initial interface language from the browser's preferred locales,
  * falling back to English when none of the supported languages match.
  */
 export function detectDefaultLang(languages = null) {
-  let list = [];
-  if (Array.isArray(languages)) {
-    list = languages;
-  } else if (typeof languages === 'string' && languages) {
-    list = [languages];
-  } else if (typeof navigator !== 'undefined') {
-    if (Array.isArray(navigator.languages) && navigator.languages.length) {
-      list = navigator.languages;
-    } else if (navigator.language) {
-      list = [navigator.language];
-    }
-  }
-  for (const tag of list) {
+  for (const tag of browserLocales(languages)) {
     if (typeof tag !== 'string') continue;
     const base = tag.trim().toLowerCase().split(/[-_]/)[0];
-    if (SUPPORTED_LANGS.includes(base)) return base;
+    if (UI_LANGS.includes(base)) return base;
   }
   return 'en';
+}
+
+/**
+ * Game language that goes with an interface language. Spanish has two versions in the game:
+ * a Spanish locale from outside Spain (es-MX, es-AR, es-419...) means Latin America.
+ */
+export function gameLangFor(uiLang, languages = null) {
+  if (uiLang !== 'es') return uiLang;
+  const spanish = browserLocales(languages).find((tag) => /^es\b/i.test(tag ?? ''));
+  return spanish && !/^es([-_]es)?$/i.test(spanish.trim()) ? 'es419' : 'es';
 }
 
 function safeRead(key, fallback) {
@@ -53,14 +59,19 @@ export function loadPrefs(languages = null) {
   const stored = safeRead(PREFS_KEY, null);
   const merged = {
     uiLang: defaultLang,
-    searchLang: defaultLang,
+    searchLang: gameLangFor(defaultLang, languages),
     syncLang: true,
     theme: 'light',
     ...(stored && typeof stored === 'object' ? stored : {}),
   };
-  if (!SUPPORTED_LANGS.includes(merged.uiLang)) merged.uiLang = defaultLang;
-  if (!SUPPORTED_LANGS.includes(merged.searchLang)) merged.searchLang = defaultLang;
+  if (!UI_LANGS.includes(merged.uiLang)) merged.uiLang = defaultLang;
+  if (!SUPPORTED_LANGS.includes(merged.searchLang)) merged.searchLang = gameLangFor(merged.uiLang, languages);
   return merged;
+}
+
+/** True when this device already chose its languages, so a link must not change them. */
+export function hasStoredPrefs() {
+  return safeRead(PREFS_KEY, null) !== null;
 }
 
 export function savePrefs(prefs) {
@@ -69,7 +80,7 @@ export function savePrefs(prefs) {
 
 export function loadSavedQueries() {
   const list = safeRead(SAVED_KEY, []);
-  return Array.isArray(list) ? list : [];
+  return Array.isArray(list) ? list.filter((item) => item?.id && Array.isArray(item.state?.clauses)) : [];
 }
 
 export function saveSavedQueries(list) {
@@ -89,27 +100,32 @@ export function saveStoredCsv(payload) {
     }
     return true;
   }
-  // Keep stored CSV compact (avoid exceeding typical ~5MB quota)
-  if (payload.rawText && payload.rawText.length > 1_500_000) return false;
   return safeWrite(CSV_KEY, payload);
+}
+
+function newSavedId() {
+  return `q_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Builds a saved search. Also used for backups, so every field is checked. */
+export function createSavedItem({ name, notes = '', state, createdAt }) {
+  const date = new Date(createdAt ?? Date.now());
+  return {
+    id: newSavedId(),
+    name: String(name).trim().slice(0, 120),
+    notes: String(notes ?? '').trim().slice(0, 400),
+    state,
+    createdAt: (Number.isNaN(date.getTime()) ? new Date() : date).toISOString(),
+  };
 }
 
 export function validateImportedSaved(data) {
   if (!Array.isArray(data)) return null;
   const cleaned = [];
   for (const item of data) {
-    if (!item || typeof item !== 'object') continue;
-    if (!item.name || !item.state || !Array.isArray(item.state.clauses)) continue;
-    cleaned.push({
-      id: typeof item.id === 'string' ? item.id : `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      name: String(item.name).slice(0, 120),
-      notes: item.notes ? String(item.notes).slice(0, 400) : '',
-      state: {
-        mode: item.state.mode === 'friends' ? 'friends' : 'storage',
-        clauses: item.state.clauses,
-      },
-      createdAt: item.createdAt || new Date().toISOString(),
-    });
+    const state = sanitizeState(item?.state);
+    if (!state?.clauses.length || !item.name) continue;
+    cleaned.push(createSavedItem({ ...item, state }));
   }
   return cleaned;
 }

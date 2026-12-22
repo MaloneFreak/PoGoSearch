@@ -1,5 +1,5 @@
 import { REGIONS } from '../data/keywords.js';
-import { compressDexIds, getSpeciesIndex, localizeSpeciesName, normalizeText } from './queryEngine.js';
+import { compressDexIds, getSpeciesIndex, getSpeciesName, normalizeText } from './queryEngine.js';
 
 export function stripBom(text) {
   return String(text ?? '').replace(/^\uFEFF/, '');
@@ -79,7 +79,7 @@ export function parseCSVText(text, explicitDelimiter = null) {
   return { delimiter, headers, rows };
 }
 
-export const CSV_PARSER_VERSION = 2;
+export const CSV_PARSER_VERSION = 3;
 
 const COLUMN_HINTS = {
   dex: [
@@ -117,11 +117,11 @@ const COLUMN_HINTS = {
     'level', 'lvl', 'nivel', 'niveau',
   ],
   caught: [
-    'caught', 'owned', 'capturado', 'tenho', 'registrado',
+    'caught', 'owned', 'capturado', 'atrapado', 'tengo', 'tenho', 'registrado',
     'gefangen', 'besitz', 'have', 'registered', 'obtenido', 'attrape',
   ],
-  shiny: ['shiny', 'brilhante', 'schillernd', 'variocolor', 'chromatique'],
-  lucky: ['lucky', 'sortudo', 'glucks', 'glucks pokemon', 'con suerte', 'chanceux'],
+  shiny: ['shiny', 'brilhante', 'schillernd', 'variocolor', 'brillante', 'chromatique'],
+  lucky: ['lucky', 'sortudo', 'glucks', 'glucks pokemon', 'con suerte', 'suerte', 'chanceux'],
   shadow: [
     'shadow/purified', 'crypto/erlostes', 'crypto/erlost', 'sombroso/purificado',
     'oscuro/purificado', 'obscur/purifie',
@@ -328,7 +328,7 @@ function parseBooleanValue(val) {
   if (val === undefined || val === null) return false;
   const n = normalizeText(val);
   if (!n || ['0', 'false', 'no', 'nao', 'nein', 'n', '-', 'missing', 'faltando'].includes(n)) return false;
-  if (['1', 'true', 'yes', 'sim', 'ja', 'y', 's', 'x', 'ok', 'caught', 'owned', 'shiny', 'lucky', 'shadow'].includes(n)) {
+  if (['1', 'true', 'yes', 'sim', 'si', 'ja', 'y', 's', 'j', 'x', 'ok', 'caught', 'owned', 'shiny', 'lucky', 'shadow'].includes(n)) {
     return true;
   }
   return n.length > 0 && !Number.isNaN(Number(n)) ? Number(n) > 0 : false;
@@ -337,7 +337,7 @@ function parseBooleanValue(val) {
 function cleanSpeciesCandidate(rawName) {
   return String(rawName ?? '')
     .replace(/\([^)]*\)/g, '')
-    .replace(/\b(alolan|galarian|hisuian|paldean|alola|galar|hisui|paldea|shadow|sombroso|crypto|purified|purificado|mega|primal|dynamax|dinamax|gigantamax|gigamax|costume|shiny|brilhante|schillernd|normal|apex|origin|altered|incarnate|therian|zen|crowned|hero|rainy|sunny|snowy|frost|heat|wash|fan|mow)\b/gi, '')
+    .replace(/\b(alolan|galarian|hisuian|paldean|alola|galar|hisui|paldea|shadow|sombroso|crypto|oscuro|purified|purificado|mega|primal|dynamax|dinamax|gigantamax|gigamax|costume|shiny|brilhante|schillernd|variocolor|brillante|normal|apex|origin|altered|incarnate|therian|zen|crowned|hero|rainy|sunny|snowy|frost|heat|wash|fan|mow)\b/gi, '')
     .replace(/[-_]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -422,8 +422,8 @@ export function normalizeCollection(rows, mapping, pokedex) {
     const entry = {
       rowIdx: i,
       dex,
+      species: sp,
       nameEn: sp ? sp.en : nameRaw || (dex ? `#${dex}` : '?'),
-      nameDe: sp ? sp.de : nameRaw || (dex ? `#${dex}` : '?'),
       gen: sp ? sp.gen : null,
       types: sp ? sp.t : [],
       nickname: get(row, 'nickname'),
@@ -485,6 +485,42 @@ export function normalizeCollection(rows, mapping, pokedex) {
   };
 }
 
+function inRegion(id, region) {
+  const reg = REGIONS[region];
+  return !reg || (id >= reg.min && id <= reg.max);
+}
+
+function dexTermsFromIds(ids) {
+  return compressDexIds(ids).map((r) => ({ kind: 'dex', min: r.min, max: r.max }));
+}
+
+// Mythical Pokémon cannot be traded, except Meltan and Melmetal.
+const TRADABLE_MYTHICALS = new Set([808, 809]);
+
+/** Species you still need that another player is able to trade to you. */
+export function getTradeWishlistIds(collection, pokedex, { kind = 'species', region = 'all' } = {}) {
+  const have = new Set(kind === 'shiny' ? collection.shinyDexIds : collection.ownedDexIds);
+  return pokedex
+    .filter((sp) => !have.has(sp.id) && inRegion(sp.id, region) && (!sp.myth || TRADABLE_MYTHICALS.has(sp.id)))
+    .map((sp) => sp.id);
+}
+
+/**
+ * Search for a friend to paste in their own storage: it finds what they can trade to you.
+ * Leaves out Pokémon the game does not let them trade (already traded or shadow).
+ */
+export function buildTradeWishlistQuery(collection, pokedex, options = {}) {
+  const ids = getTradeWishlistIds(collection, pokedex, options);
+  if (!ids.length) return { mode: 'storage', clauses: [] };
+  const clauses = [{ terms: dexTermsFromIds(ids) }];
+  if (options.kind === 'shiny') clauses.push({ terms: [{ kind: 'keyword', key: 'shiny' }] });
+  clauses.push(
+    { terms: [{ kind: 'keyword', key: 'traded', negated: true }] },
+    { terms: [{ kind: 'keyword', key: 'shadow', negated: true }] }
+  );
+  return { mode: 'storage', clauses };
+}
+
 function speciesTermsFromIds(ids, pokedex, { useFamily = false } = {}) {
   const { byId } = getSpeciesIndex(pokedex);
   if (useFamily) {
@@ -499,7 +535,7 @@ function speciesTermsFromIds(ids, pokedex, { useFamily = false } = {}) {
     }
     return terms;
   }
-  return compressDexIds(ids).map((r) => ({ kind: 'dex', min: r.min, max: r.max }));
+  return dexTermsFromIds(ids);
 }
 
 export function buildOwnedSpeciesQuery(collection, pokedex, { useFamily = false } = {}) {
@@ -507,48 +543,31 @@ export function buildOwnedSpeciesQuery(collection, pokedex, { useFamily = false 
   return { mode: 'storage', clauses: terms.length ? [{ terms }] : [] };
 }
 
-export function buildMissingDexQuery(collection, pokedex, { region = 'all', types = [] } = {}) {
-  const owned = new Set(collection.ownedDexIds);
-  const reg = region && region !== 'all' ? REGIONS[region] : null;
-  const missingIds = pokedex
-    .filter((sp) => {
-      if (owned.has(sp.id)) return false;
-      if (reg && (sp.id < reg.min || sp.id > reg.max)) return false;
-      if (types.length && !types.some((tp) => sp.t.includes(tp))) return false;
-      return true;
-    })
-    .map((sp) => sp.id);
-
-  const terms = compressDexIds(missingIds).map((r) => ({ kind: 'dex', min: r.min, max: r.max }));
-  return { mode: 'storage', clauses: terms.length ? [{ terms }] : [] };
-}
-
 export function buildMissingShinyQuery(collection, pokedex, { region = 'all', ownedOnly = false } = {}) {
   const shinies = new Set(collection.shinyDexIds);
   const owned = new Set(collection.ownedDexIds);
-  const reg = region && region !== 'all' ? REGIONS[region] : null;
   const ids = pokedex
     .filter((sp) => {
       if (shinies.has(sp.id)) return false;
       if (ownedOnly && !owned.has(sp.id)) return false;
-      if (reg && (sp.id < reg.min || sp.id > reg.max)) return false;
-      return true;
+      return inRegion(sp.id, region);
     })
     .map((sp) => sp.id);
 
-  const terms = compressDexIds(ids).map((r) => ({ kind: 'dex', min: r.min, max: r.max }));
+  const terms = dexTermsFromIds(ids);
   return { mode: 'storage', clauses: terms.length ? [{ terms }] : [] };
 }
 
 export function buildDuplicateCleanupQuery(collection) {
   const dupSet = new Set(collection.duplicateDexIds);
   const highSet = new Set(collection.highIvDexIds);
-  const targetIds = highSet.size > 0
+  // With IV data, only touch species where a strong copy stays behind.
+  const targetIds = collection.stats.hasIvData
     ? [...dupSet].filter((id) => highSet.has(id))
     : [...dupSet];
 
   if (!targetIds.length) return { mode: 'storage', clauses: [] };
-  const dexTerms = compressDexIds(targetIds).map((r) => ({ kind: 'dex', min: r.min, max: r.max }));
+  const dexTerms = dexTermsFromIds(targetIds);
   return {
     mode: 'storage',
     clauses: [
@@ -582,7 +601,7 @@ export function buildSelectedRowsQuery(selectedEntries, pokedex, { mode = 'dex' 
         ],
       };
     }
-    const dexTerms = compressDexIds(valid.map((e) => e.dex)).map((r) => ({ kind: 'dex', min: r.min, max: r.max }));
+    const dexTerms = dexTermsFromIds(valid.map((e) => e.dex));
     const cpTerms = [...new Set(withCp.map((e) => e.cp))].sort((a, b) => a - b).map((cp) => ({
       kind: 'range',
       key: 'cp',
@@ -593,12 +612,12 @@ export function buildSelectedRowsQuery(selectedEntries, pokedex, { mode = 'dex' 
     if (cpTerms.length) clauses.push({ terms: cpTerms });
     return { mode: 'storage', clauses };
   }
-  const dexTerms = compressDexIds(valid.map((e) => e.dex)).map((r) => ({ kind: 'dex', min: r.min, max: r.max }));
+  const dexTerms = dexTermsFromIds(valid.map((e) => e.dex));
   return { mode: 'storage', clauses: [{ terms: dexTerms }] };
 }
 
 export function getDisplayName(entry, uiLang) {
-  return uiLang === 'de' ? entry.nameDe : entry.nameEn;
+  return entry.species ? getSpeciesName(entry.species, uiLang) : entry.nameEn;
 }
 
 export const SAMPLE_POKEDEX_CSV = `Dex,Name,CP,Atk IV,Def IV,Sta IV,Caught,Shiny,Lucky,Shadow,Favorite
@@ -632,19 +651,19 @@ export function getTemplateCSV(type = 'simple', uiLang = 'pt') {
 2,Charizard,Normal,6,M,2889,153,15,15,15,100.0,35,,1,1,1
 3,Gengar,Normal,94,F,2540,128,14,13,15,93.3,31,Shadow,1,0,0`;
   }
-  const header = uiLang === 'de'
-    ? 'Nr,Name,Gefangen,Schillernd,Glücks'
-    : uiLang === 'en'
-      ? 'Dex,Name,Caught,Shiny,Lucky'
-      : 'Dex,Nome,Capturado,Brilhante,Sortudo';
-  const yes = uiLang === 'de' ? 'ja' : uiLang === 'en' ? 'yes' : 'sim';
-  const no = uiLang === 'de' ? 'nein' : uiLang === 'en' ? 'no' : 'nao';
+  const text = {
+    pt: { header: 'Dex,Nome,Capturado,Brilhante,Sortudo', yes: 'sim', no: 'nao' },
+    en: { header: 'Dex,Name,Caught,Shiny,Lucky', yes: 'yes', no: 'no' },
+    es: { header: 'Dex,Nombre,Capturado,Variocolor,Suerte', yes: 'si', no: 'no' },
+    de: { header: 'Nr,Name,Gefangen,Schillernd,Glücks', yes: 'ja', no: 'nein' },
+  };
+  const { header, yes, no } = text[uiLang] ?? text.en;
+  const german = uiLang === 'de';
   return `${header}
-1,${uiLang === 'de' ? 'Bisasam' : 'Bulbasaur'},${yes},${no},${no}
-4,${uiLang === 'de' ? 'Glumanda' : 'Charmander'},${yes},${yes},${no}
-6,${uiLang === 'de' ? 'Glurak' : 'Charizard'},${yes},${yes},${yes}
+1,${german ? 'Bisasam' : 'Bulbasaur'},${yes},${no},${no}
+4,${german ? 'Glumanda' : 'Charmander'},${yes},${yes},${no}
+6,${german ? 'Glurak' : 'Charizard'},${yes},${yes},${yes}
 25,Pikachu,${yes},${no},${no}
-150,${uiLang === 'de' ? 'Mewtu' : 'Mewtwo'},${no},${no},${no}`;
+150,${german ? 'Mewtu' : 'Mewtwo'},${no},${no},${no}`;
 }
 
-export { localizeSpeciesName };

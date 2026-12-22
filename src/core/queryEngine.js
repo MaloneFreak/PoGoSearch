@@ -3,11 +3,15 @@ import {
   KEYWORD_ALIASES,
   KEYWORDS,
   MOVE_KEYWORDS,
+  MOVE_NAMES,
   RANGES,
   REGIONS,
   SHORTCUT_WARNINGS,
+  STARS,
   SUPPORTED_LANGS,
   TYPES,
+  baseLang,
+  localized,
 } from '../data/keywords.js';
 import { t } from '../data/i18n.js';
 
@@ -16,7 +20,8 @@ export function normalizeText(str) {
     .trim()
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u2018\u2019\u00b4`]/g, "'");
 }
 
 export function createEmptyState(mode = 'storage') {
@@ -67,15 +72,18 @@ export function formatDexRangesString(ids) {
 }
 
 function getLocalizedEntry(map, key, lang) {
-  const entry = map[key];
-  if (!entry) return key;
-  return entry[lang] ?? entry.en ?? key;
+  return localized(map[key], lang) ?? key;
 }
 
 const speciesIndexCache = new WeakMap();
 
+/** Species name as the game writes it in a language. Entries only store names that differ from English. */
+export function getSpeciesName(sp, lang) {
+  return localized(sp, lang);
+}
+
 // Lookup tables for a Pokédex array, built once per array and reused.
-// byName keeps the first species (in Dex order) that uses a name in EN or DE.
+// byName keeps the first species (in Dex order) that uses a name in any language.
 export function getSpeciesIndex(pokedex) {
   let index = speciesIndexCache.get(pokedex);
   if (index) return index;
@@ -83,12 +91,10 @@ export function getSpeciesIndex(pokedex) {
   const byName = new Map();
   const entries = [];
   for (const sp of pokedex) {
-    const en = normalizeText(sp.en);
-    const de = normalizeText(sp.de);
+    const names = [...new Set(SUPPORTED_LANGS.map((lang) => normalizeText(getSpeciesName(sp, lang))))];
     byId.set(sp.id, sp);
-    if (!byName.has(en)) byName.set(en, sp);
-    if (!byName.has(de)) byName.set(de, sp);
-    entries.push({ sp, en, de });
+    for (const name of names) if (!byName.has(name)) byName.set(name, sp);
+    entries.push({ sp, names });
   }
   index = { byId, byName, entries };
   speciesIndexCache.set(pokedex, index);
@@ -100,11 +106,31 @@ function lookupSpeciesByAnyName(name, pokedex) {
   return getSpeciesIndex(pokedex).byName.get(normalizeText(name)) ?? null;
 }
 
+/** Autocomplete: Dex number or part of a name in any language, names that start with the text first. */
+export function searchSpecies(text, pokedex, limit = 10) {
+  const query = normalizeText(text).replace(/^#/, '');
+  if (!query) return [];
+  const starts = [];
+  const contains = [];
+  for (const { sp, names } of getSpeciesIndex(pokedex).entries) {
+    if (String(sp.id) === query || names.some((name) => name.startsWith(query))) starts.push(sp);
+    else if (names.some((name) => name.includes(query))) contains.push(sp);
+  }
+  return [...starts, ...contains].slice(0, limit);
+}
+
+/** Autocomplete label: the local name, plus the name in another language when that is what matched. */
+export function getSpeciesLabel(sp, uiLang, text = '') {
+  const name = getSpeciesName(sp, uiLang);
+  const query = normalizeText(text);
+  if (!query || normalizeText(name).includes(query)) return name;
+  const matched = SUPPORTED_LANGS.map((lang) => getSpeciesName(sp, lang)).find((n) => normalizeText(n).includes(query));
+  return matched ? `${name} · ${matched}` : name;
+}
+
 export function localizeSpeciesName(name, lang, pokedex) {
-  if (!pokedex || !name) return name;
   const sp = lookupSpeciesByAnyName(name, pokedex);
-  if (!sp) return name;
-  return lang === 'de' ? sp.de : sp.en;
+  return sp ? getSpeciesName(sp, lang) : name;
 }
 
 export function serializeTerm(term, lang = 'en', pokedex = null) {
@@ -151,11 +177,12 @@ export function serializeTerm(term, lang = 'en', pokedex = null) {
       const val = String(term.value || '').trim();
       const lower = normalizeText(val);
       if (term.moveFlag && MOVE_KEYWORDS[term.moveFlag]) {
-        return `${neg}@${slot}${MOVE_KEYWORDS[term.moveFlag][lang]}`;
+        return `${neg}@${slot}${localized(MOVE_KEYWORDS[term.moveFlag], lang)}`;
       }
       if (term.moveType && TYPES[term.moveType]) {
-        return `${neg}@${slot}${TYPES[term.moveType][lang]}`;
+        return `${neg}@${slot}${localized(TYPES[term.moveType], lang)}`;
       }
+      if (MOVE_NAMES[lower]) return `${neg}@${slot}${localized(MOVE_NAMES[lower], lang)}`;
       if (lower === '3move' || lower === '2move' || lower === '1move' || lower === '4move' || lower === 'mov' || lower === 'move') {
         return `${neg}@${slot}${val}`;
       }
@@ -217,7 +244,7 @@ function classifyToken(raw) {
   if (/^[0-4]\*$/.test(body)) return { type: 'star', text: raw, neg: isNeg };
   if (/^\d+(-\d*)?$|^-?\d+$/.test(body)) return { type: 'range', text: raw, neg: isNeg };
   if (/[<>]/.test(body[0])) return { type: 'type-eff', text: raw, neg: isNeg };
-  if (/^[a-zà-ÿüöß-]+\d+(-\d*)?$/i.test(body) || /^\d+(-\d*)?[a-zà-ÿüöß-]+$/i.test(body)) {
+  if (/^[a-zà-ÿ-]+(\d+(-\d*)?|-\d+)$/i.test(body) || /^(\d+(-\d*)?|-\d+)[a-zà-ÿ-]+$/i.test(body)) {
     return { type: 'range', text: raw, neg: isNeg };
   }
   return { type: isNeg ? 'negated' : 'text', text: raw, neg: isNeg };
@@ -230,6 +257,7 @@ function buildReverseLookup() {
   const ivMap = new Map();
   const typeMap = new Map();
   const moveKwMap = new Map();
+  const moveNameMap = new Map();
 
   const add = (map, word, entry) => {
     const k = normalizeText(word);
@@ -242,27 +270,32 @@ function buildReverseLookup() {
 
   for (const [key, entry] of Object.entries(KEYWORDS)) {
     for (const lang of SUPPORTED_LANGS) {
-      add(kwMap, entry[lang], { kind: 'keyword', key, lang });
+      add(kwMap, localized(entry, lang), { kind: 'keyword', key, lang });
     }
   }
   for (const [key, entry] of Object.entries(TYPES)) {
     for (const lang of SUPPORTED_LANGS) {
-      add(typeMap, entry[lang], { kind: 'type', key, lang });
+      add(typeMap, localized(entry, lang), { kind: 'type', key, lang });
     }
   }
   for (const [key, entry] of Object.entries(RANGES)) {
     for (const lang of SUPPORTED_LANGS) {
-      add(rangeMap, entry[lang], { kind: 'range', key, lang });
+      add(rangeMap, localized(entry, lang), { kind: 'range', key, lang });
     }
   }
   for (const [key, entry] of Object.entries(IV_STATS)) {
     for (const lang of SUPPORTED_LANGS) {
-      add(ivMap, entry[lang], { kind: 'iv', key, lang });
+      add(ivMap, localized(entry, lang), { kind: 'iv', key, lang });
     }
   }
   for (const [key, entry] of Object.entries(MOVE_KEYWORDS)) {
     for (const lang of SUPPORTED_LANGS) {
-      add(moveKwMap, entry[lang], { kind: 'moveFlag', key, lang });
+      add(moveKwMap, localized(entry, lang), { kind: 'moveFlag', key, lang });
+    }
+  }
+  for (const [key, entry] of Object.entries(MOVE_NAMES)) {
+    for (const lang of SUPPORTED_LANGS) {
+      add(moveNameMap, localized(entry, lang), { kind: 'moveName', key, lang });
     }
   }
   for (const [alias, meta] of Object.entries(KEYWORD_ALIASES)) {
@@ -271,11 +304,10 @@ function buildReverseLookup() {
     else if (meta.kind === 'iv') add(ivMap, alias, meta);
   }
 
-  // Sort range and IV keys longest-first for greedy matching
+  // Longest first, so "countcandyxl" wins over "countcandy" and "count"
   const rangeKeys = [...rangeMap.keys()].sort((a, b) => b.length - a.length);
-  const ivKeys = [...ivMap.keys()].sort((a, b) => b.length - a.length);
 
-  return { kwMap, rangeMap, ivMap, typeMap, moveKwMap, rangeKeys, ivKeys };
+  return { kwMap, rangeMap, ivMap, typeMap, moveKwMap, moveNameMap, rangeKeys };
 }
 
 const REV = buildReverseLookup();
@@ -302,7 +334,23 @@ function pickCandidate(candidates, sourceLang) {
   return candidates[0];
 }
 
-function parseSingleTerm(rawPiece, sourceLang, pokedex, warnings, detectedLangs) {
+// Picks the language that fits every recognized word. Each entry of `langSets` holds the
+// languages one word exists in, so "planta" (PT and ES) next to "fuego" (ES) gives ES.
+function resolveDetectedLang(langSets, sourceLang) {
+  if (sourceLang !== 'auto' && !langSets.length) return sourceLang;
+  const common = SUPPORTED_LANGS.filter((lang) => langSets.every((set) => set.has(lang)));
+  if (!common.length) return 'mixed';
+  if (common.includes(sourceLang)) return sourceLang;
+  return common.includes('en') ? 'en' : common[0];
+}
+
+function speciesLangs(sp, name) {
+  const norm = normalizeText(name);
+  return new Set(SUPPORTED_LANGS.filter((lang) => normalizeText(getSpeciesName(sp, lang)) === norm));
+}
+
+function parseSingleTerm(rawPiece, sourceLang, pokedex, warnings, langSets) {
+  const seen = (candidates) => langSets.push(new Set(candidates.map((c) => c.lang)));
   const original = rawPiece;
   const trimmed = rawPiece.trim();
   if (!trimmed) return null;
@@ -345,17 +393,21 @@ function parseSingleTerm(rawPiece, sourceLang, pokedex, warnings, detectedLangs)
     const normInner = normalizeText(inner);
     if (REV.moveKwMap.has(normInner)) {
       const c = pickCandidate(REV.moveKwMap.get(normInner), sourceLang);
-      detectedLangs.add(c.lang);
+      seen(REV.moveKwMap.get(normInner));
       return { kind: 'move', slot, moveFlag: c.key, value: inner, negated };
     }
     if (REV.typeMap.has(normInner)) {
       const c = pickCandidate(REV.typeMap.get(normInner), sourceLang);
-      detectedLangs.add(c.lang);
+      seen(REV.typeMap.get(normInner));
       return { kind: 'move', slot, moveType: c.key, value: inner, negated };
+    }
+    if (REV.moveNameMap.has(normInner)) {
+      seen(REV.moveNameMap.get(normInner));
+      return { kind: 'move', slot, value: REV.moveNameMap.get(normInner)[0].key, negated };
     }
     // Check shortcut warning e.g. @counter, @megahorn, @dynamax cannon
     const allShortcuts = sourceLang && sourceLang !== 'auto'
-      ? SHORTCUT_WARNINGS[sourceLang] || []
+      ? SHORTCUT_WARNINGS[baseLang(sourceLang)] || []
       : Object.values(SHORTCUT_WARNINGS).flat();
     for (const sc of allShortcuts) {
       if (normInner.startsWith(sc) && normInner.length > sc.length) {
@@ -372,7 +424,7 @@ function parseSingleTerm(rawPiece, sourceLang, pokedex, warnings, detectedLangs)
     const typeNorm = normalizeText(body.slice(1));
     if (REV.typeMap.has(typeNorm)) {
       const c = pickCandidate(REV.typeMap.get(typeNorm), sourceLang);
-      detectedLangs.add(c.lang);
+      seen(REV.typeMap.get(typeNorm));
       return { kind: 'type', key: c.key, prefix, negated };
     }
   }
@@ -382,8 +434,7 @@ function parseSingleTerm(rawPiece, sourceLang, pokedex, warnings, detectedLangs)
     const spName = body.slice(1).trim();
     const sp = pokedex ? lookupSpeciesByAnyName(spName, pokedex) : null;
     if (sp) {
-      const normIn = normalizeText(spName);
-      if (normalizeText(sp.de) === normIn && normalizeText(sp.en) !== normIn) detectedLangs.add('de');
+      langSets.push(speciesLangs(sp, spName));
       return { kind: 'species', value: sp.en, family: true, negated };
     }
     return { kind: 'species', value: spName, family: true, negated };
@@ -395,8 +446,7 @@ function parseSingleTerm(rawPiece, sourceLang, pokedex, warnings, detectedLangs)
   if (REV.kwMap.has(normBody)) {
     const candidates = REV.kwMap.get(normBody);
     const c = pickCandidate(candidates, sourceLang);
-    if (candidates.length === 1) detectedLangs.add(c.lang);
-    else if (new Set(candidates.map((x) => x.lang)).size === 1) detectedLangs.add(candidates[0].lang);
+    seen(candidates);
     return { kind: 'keyword', key: c.key, negated };
   }
 
@@ -404,7 +454,7 @@ function parseSingleTerm(rawPiece, sourceLang, pokedex, warnings, detectedLangs)
   if (REV.typeMap.has(normBody)) {
     const candidates = REV.typeMap.get(normBody);
     const c = pickCandidate(candidates, sourceLang);
-    if (new Set(candidates.map((x) => x.lang)).size === 1) detectedLangs.add(candidates[0].lang);
+    seen(candidates);
     return { kind: 'type', key: c.key, prefix: '', negated };
   }
 
@@ -415,8 +465,9 @@ function parseSingleTerm(rawPiece, sourceLang, pokedex, warnings, detectedLangs)
     if (REV.ivMap.has(statPart)) {
       const candidates = REV.ivMap.get(statPart);
       const c = pickCandidate(candidates, sourceLang);
-      if (new Set(candidates.map((x) => x.lang)).size === 1) detectedLangs.add(c.lang);
+      seen(candidates);
       const { min, max } = parseRangeBounds(rangePart);
+      if (negated) warnings.push({ code: 'negatedIv' });
       return { kind: 'iv', key: c.key, min, max, negated };
     }
   }
@@ -428,7 +479,7 @@ function parseSingleTerm(rawPiece, sourceLang, pokedex, warnings, detectedLangs)
       if (/^(\d+(-\d*)?|-\d+)$/.test(rest)) {
         const candidates = REV.rangeMap.get(rKey);
         const c = pickCandidate(candidates, sourceLang);
-        if (new Set(candidates.map((x) => x.lang)).size === 1) detectedLangs.add(c.lang);
+        seen(candidates);
         const { min, max } = parseRangeBounds(rest);
         return { kind: 'range', key: c.key, min, max, negated };
       }
@@ -439,16 +490,14 @@ function parseSingleTerm(rawPiece, sourceLang, pokedex, warnings, detectedLangs)
   if (pokedex) {
     const sp = lookupSpeciesByAnyName(body, pokedex);
     if (sp) {
-      if (normalizeText(sp.de) === normBody && normalizeText(sp.en) !== normBody) {
-        detectedLangs.add('de');
-      }
+      langSets.push(speciesLangs(sp, body));
       return { kind: 'species', value: sp.en, family: false, negated };
     }
   }
 
   // Shortcut warning for non-move words that start with mega/count/dynamax/gigantamax
   const scLang = sourceLang && sourceLang !== 'auto' ? sourceLang : 'en';
-  for (const sc of SHORTCUT_WARNINGS[scLang] || []) {
+  for (const sc of SHORTCUT_WARNINGS[baseLang(scLang)] || []) {
     if (normBody.startsWith(sc) && normBody.length > sc.length && !/^\d/.test(normBody.slice(sc.length))) {
       warnings.push({ code: 'shortcut', word: sc });
       break;
@@ -458,13 +507,17 @@ function parseSingleTerm(rawPiece, sourceLang, pokedex, warnings, detectedLangs)
   return { kind: 'raw', value: body, negated };
 }
 
-export function parseSearchString(rawStr, sourceLang = 'auto', pokedex = null) {
+/**
+ * Turns a search string into the query state the builder edits.
+ * @param {'storage' | 'friends'} [defaultMode] mode to use when the words fit both screens
+ */
+export function parseSearchString(rawStr, sourceLang = 'auto', pokedex = null, defaultMode = 'storage') {
   const input = String(rawStr ?? '').trim();
   const warnings = [];
-  const detectedLangs = new Set();
+  const langSets = [];
 
   if (!input) {
-    return { state: createEmptyState('storage'), detectedLang: 'unknown', warnings };
+    return { state: createEmptyState(defaultMode), detectedLang: 'unknown', warnings };
   }
 
   if (input.includes('(') || input.includes(')')) {
@@ -480,7 +533,7 @@ export function parseSearchString(rawStr, sourceLang = 'auto', pokedex = null) {
     const orParts = andPart.split(/[,;:]/);
     const terms = [];
     for (const piece of orParts) {
-      const term = parseSingleTerm(piece, sourceLang, pokedex, warnings, detectedLangs);
+      const term = parseSingleTerm(piece, sourceLang, pokedex, warnings, langSets);
       if (!term) continue;
       terms.push(term);
       if (
@@ -508,12 +561,19 @@ export function parseSearchString(rawStr, sourceLang = 'auto', pokedex = null) {
     }
   }
 
-  let detectedLang = 'unknown';
-  if (detectedLangs.size === 1) detectedLang = [...detectedLangs][0];
-  else if (detectedLangs.size > 1) detectedLang = 'mixed';
-  else if (input.length > 0) detectedLang = sourceLang !== 'auto' ? sourceLang : 'en';
+  const detectedLang = resolveDetectedLang(langSets, sourceLang);
 
-  const mode = hasFriendsTerm && !hasStorageOnlyTerm ? 'friends' : 'storage';
+  let mode = defaultMode;
+  if (hasStorageOnlyTerm) mode = 'storage';
+  else if (hasFriendsTerm) mode = 'friends';
+
+  // The game uses the same word for a lucky Pokémon and a lucky friend.
+  if (mode === 'friends') {
+    for (const term of clauses.flatMap((clause) => clause.terms)) {
+      if (term.kind === 'keyword' && term.key === 'lucky') term.key = 'luckyfriend';
+    }
+  }
+
   return {
     state: { mode, clauses },
     detectedLang,
@@ -540,7 +600,7 @@ export function explainTerm(term, uiLang = 'pt', pokedex = null) {
       return `${neg}${t(uiLang, `regions.${term.key}`)}`;
     case 'range': {
       const r = formatRange(term.min, term.max);
-      const label = RANGES[term.key]?.[uiLang] || term.key;
+      const label = localized(RANGES[term.key], uiLang) || term.key;
       return `${neg}${label.toUpperCase()} ${r}`;
     }
     case 'iv': {
@@ -564,10 +624,10 @@ export function explainTerm(term, uiLang = 'pt', pokedex = null) {
     }
     case 'move': {
       const val = term.moveFlag
-        ? `@${MOVE_KEYWORDS[term.moveFlag]?.[uiLang] || term.moveFlag}`
+        ? `@${localized(MOVE_KEYWORDS[term.moveFlag], uiLang) || term.moveFlag}`
         : term.moveType
           ? t(uiLang, `types.${term.moveType}`)
-          : term.value;
+          : localized(MOVE_NAMES[normalizeText(term.value)], uiLang) || term.value;
       if (term.slot) return `${neg}${t(uiLang, 'explain.moveSlot', { slot: term.slot, val })}`;
       return `${neg}${t(uiLang, 'explain.move', { val })}`;
     }
@@ -587,39 +647,66 @@ export function explainQuery(state, uiLang = 'pt', pokedex = null) {
     .filter(Boolean);
 }
 
-export function encodeQueryToHash(state) {
-  try {
-    const json = JSON.stringify(state);
-    const bytes = new TextEncoder().encode(json);
-    let bin = '';
-    for (const b of bytes) bin += String.fromCharCode(b);
-    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  } catch {
-    return '';
+const RANGE_KINDS = { range: RANGES, iv: IV_STATS };
+
+function cleanBound(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** Rebuilds a term from outside data (link, JSON backup) with known fields only, or returns null. */
+export function sanitizeTerm(term) {
+  if (!term || typeof term !== 'object') return null;
+  const negated = Boolean(term.negated);
+  const text = String(term.value ?? '').trim();
+  switch (term.kind) {
+    case 'keyword':
+      return Object.hasOwn(KEYWORDS, term.key) ? { kind: 'keyword', key: term.key, negated } : null;
+    case 'type':
+      if (!Object.hasOwn(TYPES, term.key)) return null;
+      return { kind: 'type', key: term.key, prefix: ['<', '>'].includes(term.prefix) ? term.prefix : '', negated };
+    case 'star':
+      return STARS.includes(term.value) ? { kind: 'star', value: term.value, negated } : null;
+    case 'range':
+    case 'iv':
+    case 'dex': {
+      if (term.kind !== 'dex' && !Object.hasOwn(RANGE_KINDS[term.kind], term.key)) return null;
+      const min = cleanBound(term.min);
+      const max = cleanBound(term.max);
+      if (min === null && max === null) return null;
+      return term.kind === 'dex'
+        ? { kind: 'dex', min, max, negated }
+        : { kind: term.kind, key: term.key, min, max, negated };
+    }
+    case 'species':
+      return text ? { kind: 'species', value: text, family: Boolean(term.family), negated } : null;
+    case 'move': {
+      const slot = /^[1-4]$/.test(String(term.slot ?? '')) ? String(term.slot) : '';
+      if (Object.hasOwn(MOVE_KEYWORDS, term.moveFlag ?? '')) {
+        return { kind: 'move', slot, moveFlag: term.moveFlag, value: term.moveFlag, negated };
+      }
+      if (Object.hasOwn(TYPES, term.moveType ?? '')) {
+        return { kind: 'move', slot, moveType: term.moveType, value: term.moveType, negated };
+      }
+      return text ? { kind: 'move', slot, value: text, negated } : null;
+    }
+    case 'tag':
+      return term.noHash && !text ? null : { kind: 'tag', value: text, noHash: Boolean(term.noHash), negated };
+    case 'raw':
+      return text ? { kind: 'raw', value: text, negated } : null;
+    default:
+      return null;
   }
 }
 
-export function decodeQueryFromHash(hashStr) {
-  try {
-    if (!hashStr) return null;
-    const match = String(hashStr).match(/q=([A-Za-z0-9\-_]+)/);
-    if (!match) return null;
-    let b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
-    while (b64.length % 4) b64 += '=';
-    const bin = atob(b64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const parsed = JSON.parse(new TextDecoder().decode(bytes));
-    if (parsed && Array.isArray(parsed.clauses)) {
-      return {
-        mode: parsed.mode === 'friends' ? 'friends' : 'storage',
-        clauses: parsed.clauses,
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
+/** Validates a whole query from outside data. Returns null when it has no usable clause list. */
+export function sanitizeState(state) {
+  if (!state || !Array.isArray(state.clauses)) return null;
+  const clauses = state.clauses
+    .map((clause) => ({ terms: (Array.isArray(clause?.terms) ? clause.terms : []).map(sanitizeTerm).filter(Boolean) }))
+    .filter((clause) => clause.terms.length);
+  return { mode: state.mode === 'friends' ? 'friends' : 'storage', clauses };
 }
 
 export { REGIONS, KEYWORDS };

@@ -1,41 +1,46 @@
 import './styles/fonts.css';
 import './styles/index.css';
 import pokedexData from './data/pokedex.json';
-import { LANG_LABELS, SUPPORTED_LANGS } from './data/keywords.js';
+import { LANG_LABELS, LANG_NAMES, SUPPORTED_LANGS, UI_LANGS, baseLang } from './data/keywords.js';
 import { t } from './data/i18n.js';
 import {
   createEmptyState,
-  decodeQueryFromHash,
-  encodeQueryToHash,
   explainQuery,
   explainTerm,
   parseSearchString,
   serializeQuery,
   tokenizeForHighlight,
 } from './core/queryEngine.js';
-import { loadPrefs, savePrefs } from './core/storage.js';
+import { decodeShareHash } from './core/shareCodec.js';
+import { gameLangFor, hasStoredPrefs, loadPrefs, savePrefs } from './core/storage.js';
+import { esc, warningText } from './ui/common.js';
+import { openDialog } from './ui/dialog.js';
 import { icon } from './ui/icons.js';
+import { createInstaller } from './ui/install.js';
+import { buildShareUrl, openSendToPhone } from './ui/shareLink.js';
 import { createBuilderView } from './ui/builderView.js';
 import { createCsvView } from './ui/csvView.js';
 import { createPresetsView } from './ui/presetsView.js';
+import { createRaidView } from './ui/raidView.js';
 import { createSavedView } from './ui/savedView.js';
 
-function esc(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+const TABS = [
+  ['builder', 'sliders'],
+  ['csv', 'csv'],
+  ['raids', 'swords'],
+  ['presets', 'presets'],
+  ['saved', 'saved'],
+];
 
 const root = document.getElementById('app');
 const prefs = loadPrefs();
 let activeTab = 'builder';
-let query = decodeQueryFromHash(window.location.hash) || createEmptyState('storage');
+let query = createEmptyState('storage');
 let undoStack = [];
-let editingRaw = false;
+let rawDraft = null; // text being typed in the console, null when not editing
+let focusRawInput = false;
+let rendering = false;
 let explainOpen = false;
-let deferredInstallPrompt = null;
 let copyFlashTimer = null;
 let justCopied = false;
 let renderQueued = false;
@@ -47,12 +52,19 @@ function applyThemeAndLang() {
   document.title = `PoGoSearch — ${t(prefs.uiLang, 'appTagline')}`;
 }
 
+// Toasts and the copy fallback must live inside an open modal: the page behind it is inert.
+function topLayerHost() {
+  return document.querySelector('dialog[open]') ?? document.body;
+}
+
 function showToast(msg) {
-  let host = document.querySelector('.toast-container');
+  const parent = topLayerHost();
+  let host = parent.querySelector(':scope > .toast-container');
   if (!host) {
     host = document.createElement('div');
     host.className = 'toast-container';
-    document.body.appendChild(host);
+    host.setAttribute('role', 'status');
+    parent.appendChild(host);
   }
   const el = document.createElement('div');
   el.className = 'toast';
@@ -61,7 +73,7 @@ function showToast(msg) {
   setTimeout(() => el.remove(), 2200);
 }
 
-async function copyText(str) {
+async function copyText(str, message = 'console.copied') {
   if (!str) return;
   try {
     await navigator.clipboard.writeText(str);
@@ -70,12 +82,12 @@ async function copyText(str) {
     ta.value = str;
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
-    document.body.appendChild(ta);
+    topLayerHost().appendChild(ta);
     ta.select();
     document.execCommand('copy');
     ta.remove();
   }
-  showToast(t(prefs.uiLang, 'console.copied'));
+  showToast(t(prefs.uiLang, message));
 }
 
 function pushUndo() {
@@ -83,11 +95,45 @@ function pushUndo() {
   if (undoStack.length > 25) undoStack.shift();
 }
 
+// Applies the text typed in the console to the query and leaves edit mode.
+function commitRawEdit() {
+  if (rawDraft === null) return;
+  const text = rawDraft;
+  rawDraft = null;
+  if (text !== serializeQuery(query, prefs.searchLang, pokedexData)) {
+    pushUndo();
+    query = parseSearchString(text, 'auto', pokedexData, query.mode).state;
+  }
+  renderSoon();
+}
+
+function startRawEdit() {
+  rawDraft = serializeQuery(query, prefs.searchLang, pokedexData);
+  focusRawInput = true;
+  render();
+}
+
+// Loads the search of a share link (or QR code), if the address has one.
+function openLinkedSearch() {
+  if (!/^#[sq]=/.test(window.location.hash)) return;
+  const linked = decodeShareHash(window.location.hash, pokedexData);
+  if (!linked) {
+    showToast(t(prefs.uiLang, 'console.badLink'));
+    return;
+  }
+  if (query.clauses.length) pushUndo();
+  query = linked.state;
+  rawDraft = null;
+  activeTab = 'builder';
+  if (SUPPORTED_LANGS.includes(linked.lang) && !hasStoredPrefs()) prefs.searchLang = linked.lang;
+  showToast(t(prefs.uiLang, 'console.linkLoaded'));
+}
+
 function loadQuery(nextState) {
   pushUndo();
   query.mode = nextState.mode === 'friends' ? 'friends' : 'storage';
   query.clauses = nextState.clauses || [];
-  editingRaw = false;
+  rawDraft = null;
   showToast(t(prefs.uiLang, 'console.loadedToast'));
   render();
 }
@@ -130,7 +176,10 @@ const ctx = {
   get query() {
     return query;
   },
-  pushUndo,
+  pushUndo() {
+    commitRawEdit(); // a view is about to change the query: keep what was typed in the console
+    pushUndo();
+  },
   onQueryChange: () => render(),
   renderSoon,
   loadQuery,
@@ -142,7 +191,9 @@ const ctx = {
 const builderView = createBuilderView(ctx);
 const csvView = createCsvView(ctx);
 const presetsView = createPresetsView(ctx);
+const raidView = createRaidView(ctx);
 const savedView = createSavedView(ctx);
+const installer = createInstaller({ prefs, savePrefs, toast: showToast, onChange: renderSoon });
 
 function renderHighlighted(str) {
   if (!str) {
@@ -155,12 +206,6 @@ function renderHighlighted(str) {
 
 function renderHeader() {
   const ui = prefs.uiLang;
-  const navItems = [
-    ['builder', 'sliders', t(ui, 'tabs.builder')],
-    ['csv', 'csv', t(ui, 'tabs.csv')],
-    ['presets', 'presets', t(ui, 'tabs.presets')],
-    ['saved', 'saved', t(ui, 'tabs.saved')],
-  ];
   return `
     <header class="app-header">
       <div class="header-inner">
@@ -172,21 +217,15 @@ function renderHeader() {
           </span>
         </a>
         <nav class="desktop-nav" aria-label="Primary">
-          ${navItems
-            .map(
-              ([id, ic, label]) =>
-                `<button type="button" class="nav-btn ${activeTab === id ? 'active' : ''}" ${activeTab === id ? 'aria-current="page"' : ''} data-action="tab" data-tab="${id}">${icon(ic, 16)}<span>${esc(label)}</span></button>`
-            )
-            .join('')}
+          ${TABS.map(
+            ([id, ic]) =>
+              `<button type="button" class="nav-btn ${activeTab === id ? 'active' : ''}" ${activeTab === id ? 'aria-current="page"' : ''} data-action="tab" data-tab="${id}">${icon(ic, 16)}<span>${esc(t(ui, `tabs.${id}`))}</span></button>`
+          ).join('')}
         </nav>
         <div class="header-actions">
-          ${
-            deferredInstallPrompt
-              ? `<button type="button" class="install-btn" data-action="install-pwa" title="${esc(t(ui, 'installApp'))}">${icon('install', 15)}<span>${esc(t(ui, 'installApp'))}</span></button>`
-              : ''
-          }
+          ${installer.renderButton()}
           <select class="lang-select" id="ui-lang-select" aria-label="${esc(t(ui, 'uiLangLabel'))}">
-            ${SUPPORTED_LANGS.map((l) => `<option value="${l}" ${prefs.uiLang === l ? 'selected' : ''}>${LANG_LABELS[l]}</option>`).join('')}
+            ${UI_LANGS.map((l) => `<option value="${l}" ${prefs.uiLang === l ? 'selected' : ''}>${LANG_LABELS[l]}</option>`).join('')}
           </select>
           <button type="button" class="icon-btn" data-action="toggle-theme" aria-pressed="${prefs.theme === 'dark' ? 'true' : 'false'}" aria-label="${esc(
             t(ui, prefs.theme === 'dark' ? 'themeLight' : 'themeDark')
@@ -200,73 +239,49 @@ function renderHeader() {
 }
 
 function openSaveModal(queryStr) {
-  let dialog = document.getElementById('save-dialog');
-  if (!dialog) {
-    dialog = document.createElement('dialog');
-    dialog.id = 'save-dialog';
-    dialog.className = 'save-dialog';
-    dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) dialog.close();
-    });
-    document.body.appendChild(dialog);
-  }
   const ui = prefs.uiLang;
-  dialog.setAttribute('aria-labelledby', 'save-dialog-title');
-  dialog.innerHTML = `
-    <form class="save-dialog-form" id="save-dialog-form" method="dialog">
-      <div class="save-dialog-head">
-        <h2 class="save-dialog-title" id="save-dialog-title">${esc(t(ui, 'console.savedPromptTitle'))}</h2>
-        <button type="button" class="icon-btn" id="save-dialog-close" aria-label="${esc(t(ui, 'console.cancel'))}">${icon('x', 16)}</button>
-      </div>
-      <div class="save-dialog-preview">${esc(queryStr)}</div>
-      <div>
-        <label class="field-label" for="save-modal-name">${esc(t(ui, 'console.savedNameLabel'))}</label>
-        <input id="save-modal-name" class="input" type="text" maxlength="120" required value="${esc(
-          t(ui, 'console.savedPromptDefault')
-        )}" placeholder="${esc(t(ui, 'saved.namePlaceholder'))}" />
-      </div>
-      <div>
-        <label class="field-label" for="save-modal-notes">${esc(t(ui, 'console.savedNotesLabel'))}</label>
-        <input id="save-modal-notes" class="input" type="text" maxlength="400" placeholder="${esc(
-          t(ui, 'saved.notesPlaceholder')
-        )}" />
-      </div>
-      <div class="save-dialog-actions">
-        <button type="button" class="btn" id="save-dialog-cancel">${esc(t(ui, 'console.cancel'))}</button>
-        <button type="submit" class="btn btn-primary">${icon('saved', 15)}<span>${esc(t(ui, 'console.save'))}</span></button>
-      </div>
-    </form>
-  `;
-
-  const closeBtn = dialog.querySelector('#save-dialog-close');
-  const cancelBtn = dialog.querySelector('#save-dialog-cancel');
-  const form = dialog.querySelector('#save-dialog-form');
-  const nameInp = dialog.querySelector('#save-modal-name');
-  const notesInp = dialog.querySelector('#save-modal-notes');
-
-  closeBtn?.addEventListener('click', () => dialog.close());
-  cancelBtn?.addEventListener('click', () => dialog.close());
-  form?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const name = nameInp?.value.trim();
-    if (!name) {
-      nameInp?.focus();
-      return;
-    }
-    const notes = notesInp?.value.trim() || '';
-    savedView.addSaved(name, notes, query);
-    dialog.close();
-    showToast(t(prefs.uiLang, 'console.savedSuccess'));
-    if (activeTab === 'saved') render();
+  const dialog = openDialog({
+    id: 'save-dialog',
+    title: t(ui, 'console.savedPromptTitle'),
+    uiLang: ui,
+    body: `
+      <form class="app-dialog-form">
+        <div class="app-dialog-preview">${esc(queryStr)}</div>
+        <div>
+          <label class="field-label" for="save-modal-name">${esc(t(ui, 'console.savedNameLabel'))}</label>
+          <input id="save-modal-name" class="input" type="text" maxlength="120" required value="${esc(
+            t(ui, 'console.savedPromptDefault')
+          )}" placeholder="${esc(t(ui, 'saved.namePlaceholder'))}" />
+        </div>
+        <div>
+          <label class="field-label" for="save-modal-notes">${esc(t(ui, 'console.savedNotesLabel'))}</label>
+          <input id="save-modal-notes" class="input" type="text" maxlength="400" placeholder="${esc(
+            t(ui, 'saved.notesPlaceholder')
+          )}" />
+        </div>
+        <div class="app-dialog-actions">
+          <button type="button" class="btn" data-close>${esc(t(ui, 'console.cancel'))}</button>
+          <button type="submit" class="btn btn-primary">${icon('saved', 15)}<span>${esc(t(ui, 'console.save'))}</span></button>
+        </div>
+      </form>`,
   });
 
-  if (typeof dialog.showModal === 'function') dialog.showModal();
-  else dialog.setAttribute('open', '');
-
-  if (nameInp) {
-    nameInp.focus();
-    nameInp.select();
-  }
+  const nameInp = dialog.querySelector('#save-modal-name');
+  const notesInp = dialog.querySelector('#save-modal-notes');
+  dialog.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = nameInp.value.trim();
+    if (!name) {
+      nameInp.focus();
+      return;
+    }
+    const stored = savedView.addSaved(name, notesInp.value, query);
+    dialog.close();
+    if (stored) showToast(t(prefs.uiLang, 'console.savedSuccess'));
+    if (activeTab === 'saved') render();
+  });
+  nameInp.focus();
+  nameInp.select();
 }
 
 function renderConsole() {
@@ -274,7 +289,8 @@ function renderConsole() {
   const gameLang = prefs.searchLang;
   const queryStr = serializeQuery(query, gameLang, pokedexData);
   const explanations = explainQuery(query, ui, pokedexData);
-  const parsedCheck = queryStr ? parseSearchString(queryStr, gameLang, pokedexData) : { warnings: [] };
+  const editingRaw = rawDraft !== null;
+  const parsedCheck = queryStr ? parseSearchString(queryStr, gameLang, pokedexData, query.mode) : { warnings: [] };
 
   const activeChips = [];
   query.clauses.forEach((clause, ci) => {
@@ -300,7 +316,7 @@ function renderConsole() {
           <span class="game-lang-label">${esc(t(ui, 'gameLangLabel'))}:</span>
           <div class="seg-pills">
             ${SUPPORTED_LANGS.map(
-              (l) => `<button type="button" class="seg-btn ${gameLang === l ? 'active' : ''}" aria-pressed="${gameLang === l ? 'true' : 'false'}" data-action="set-game-lang" data-lang="${l}">${LANG_LABELS[l]}</button>`
+              (l) => `<button type="button" class="seg-btn ${gameLang === l ? 'active' : ''}" aria-pressed="${gameLang === l ? 'true' : 'false'}" title="${esc(LANG_NAMES[l])}" data-action="set-game-lang" data-lang="${l}">${LANG_LABELS[l]}</button>`
             ).join('')}
           </div>
         </div>
@@ -310,7 +326,7 @@ function renderConsole() {
         <div class="query-display-wrap">
           ${
             editingRaw
-              ? `<input id="raw-query-inp" class="query-raw-input" type="text" value="${esc(queryStr)}" placeholder="${esc(t(ui, 'console.placeholder'))}" />`
+              ? `<input id="raw-query-inp" class="query-raw-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${esc(t(ui, 'console.editRaw'))}" value="${esc(rawDraft)}" placeholder="${esc(t(ui, 'console.placeholder'))}" />`
               : `<div class="query-highlight" data-action="start-edit" title="${esc(t(ui, 'console.editRaw'))}">${renderHighlighted(queryStr)}</div>`
           }
         </div>
@@ -321,17 +337,19 @@ function renderConsole() {
       </div>
 
       <div class="console-footer">
-        <button type="button" class="console-tool-btn" data-action="toggle-edit" aria-pressed="${editingRaw ? 'true' : 'false'}">${icon('edit', 14)}<span>${esc(t(ui, editingRaw ? 'console.doneRaw' : 'console.editRaw'))}</span></button>
+        <button type="button" class="console-tool-btn" data-action="${editingRaw ? 'finish-edit' : 'start-edit'}">${icon('edit', 14)}<span>${esc(t(ui, editingRaw ? 'console.doneRaw' : 'console.editRaw'))}</span></button>
         <button type="button" class="console-tool-btn" data-action="undo" ${undoStack.length ? '' : 'disabled'}>${icon('undo', 14)}<span>${esc(t(ui, 'console.undo'))}</span></button>
         <button type="button" class="console-tool-btn" data-action="clear-all" ${queryStr ? '' : 'disabled'}>${icon('trash', 14)}<span>${esc(t(ui, 'console.clear'))}</span></button>
         <button type="button" class="console-tool-btn" data-action="quick-save" ${queryStr ? '' : 'disabled'}>${icon('saved', 14)}<span>${esc(t(ui, 'console.save'))}</span></button>
         <button type="button" class="console-tool-btn" data-action="share" ${queryStr ? '' : 'disabled'}>${icon('share', 14)}<span>${esc(t(ui, 'console.share'))}</span></button>
+        <button type="button" class="console-tool-btn console-send-btn" data-action="send-to-phone" ${queryStr ? '' : 'disabled'}>${icon('qr', 14)}<span>${esc(t(ui, 'console.sendToPhone'))}</span></button>
         <button type="button" class="console-tool-btn" data-action="toggle-explain" aria-expanded="${explainOpen && explanations.length ? 'true' : 'false'}" ${explanations.length ? '' : 'disabled'}>${icon('info', 14)}<span>${esc(t(ui, 'console.explanationTitle'))}</span></button>
         <span class="char-badge">${queryStr.length} ${esc(t(ui, 'console.chars'))}</span>
       </div>
 
       ${
-        activeChips.length
+        // The chips show the applied search, not the text being typed, so they hide while editing.
+        activeChips.length && !editingRaw
           ? `<div class="active-chips">${activeChips.join('')}</div>`
           : ''
       }
@@ -351,15 +369,7 @@ function renderConsole() {
         parsedCheck.warnings.length
           ? `<div class="console-warnings">
               ${parsedCheck.warnings
-                .map((w) => {
-                  const msg =
-                    w.code === 'spaceAfterBang'
-                      ? t(ui, 'warnings.spaceAfterBang')
-                      : w.code === 'parens'
-                        ? t(ui, 'warnings.parens')
-                        : t(ui, 'warnings.shortcut', { word: w.word });
-                  return `<div class="warn-banner">${icon('warning', 15)}<span>${esc(msg)}</span></div>`;
-                })
+                .map((w) => `<div class="warn-banner">${icon('warning', 15)}<span>${esc(warningText(w, ui))}</span></div>`)
                 .join('')}
             </div>`
           : ''
@@ -369,20 +379,11 @@ function renderConsole() {
 }
 
 function renderMobileNav() {
-  const ui = prefs.uiLang;
-  const items = [
-    ['builder', 'sliders', t(ui, 'tabs.builder')],
-    ['csv', 'csv', t(ui, 'tabs.csv')],
-    ['presets', 'presets', t(ui, 'tabs.presets')],
-    ['saved', 'saved', t(ui, 'tabs.saved')],
-  ];
   return `<nav class="mobile-nav" aria-label="Mobile navigation">
-    ${items
-      .map(
-        ([id, ic, label]) =>
-          `<button type="button" class="mobile-nav-btn ${activeTab === id ? 'active' : ''}" ${activeTab === id ? 'aria-current="page"' : ''} data-action="tab" data-tab="${id}">${icon(ic, 20)}<span>${esc(label)}</span></button>`
-      )
-      .join('')}
+    ${TABS.map(
+      ([id, ic]) =>
+        `<button type="button" class="mobile-nav-btn ${activeTab === id ? 'active' : ''}" ${activeTab === id ? 'aria-current="page"' : ''} data-action="tab" data-tab="${id}">${icon(ic, 20)}<span>${esc(t(prefs.uiLang, `tabs.${id}`))}</span></button>`
+    ).join('')}
   </nav>`;
 }
 
@@ -401,10 +402,12 @@ function render() {
     selection = null;
   }
 
+  rendering = true;
   root.innerHTML = `
     <div class="app-shell">
       ${renderHeader()}
       <main class="main-wrap">
+        ${installer.renderBanner()}
         ${renderConsole()}
         <div id="view-host"></div>
       </main>
@@ -415,9 +418,12 @@ function render() {
     </div>
   `;
 
+  rendering = false;
+
   const host = root.querySelector('#view-host');
   if (activeTab === 'builder') builderView.render(host);
   else if (activeTab === 'csv') csvView.render(host);
+  else if (activeTab === 'raids') raidView.render(host);
   else if (activeTab === 'presets') presetsView.render(host);
   else if (activeTab === 'saved') savedView.render(host);
 
@@ -443,7 +449,7 @@ function bindGlobalEvents() {
   if (uiLangSel) {
     uiLangSel.addEventListener('change', (e) => {
       prefs.uiLang = e.target.value;
-      if (prefs.syncLang) prefs.searchLang = prefs.uiLang;
+      if (prefs.syncLang) prefs.searchLang = gameLangFor(prefs.uiLang);
       savePrefs(prefs);
       render();
     });
@@ -451,26 +457,33 @@ function bindGlobalEvents() {
 
   const rawInp = root.querySelector('#raw-query-inp');
   if (rawInp) {
-    rawInp.focus();
-    const applyRaw = () => {
-      pushUndo();
-      const parsed = parseSearchString(rawInp.value, 'auto', pokedexData);
-      query = parsed.state;
-      editingRaw = false;
-      render();
-    };
+    if (focusRawInput) {
+      focusRawInput = false;
+      rawInp.focus();
+      rawInp.setSelectionRange(rawInp.value.length, rawInp.value.length);
+    }
+    rawInp.addEventListener('input', () => {
+      rawDraft = rawInp.value;
+    });
+    rawInp.addEventListener('blur', () => {
+      // Rebuilding the page or switching to another app is not the end of the edit.
+      if (rendering || document.activeElement === rawInp) return;
+      commitRawEdit();
+    });
     rawInp.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') applyRaw();
+      if (e.key === 'Enter') commitRawEdit();
       else if (e.key === 'Escape') {
-        editingRaw = false;
+        rawDraft = null;
         render();
       }
     });
   }
 
-  root.querySelectorAll('header [data-action], .query-console [data-action], .mobile-nav [data-action]').forEach((el) => {
+  const actionEls = 'header [data-action], .install-banner [data-action], .query-console [data-action], .mobile-nav [data-action]';
+  root.querySelectorAll(actionEls).forEach((el) => {
     el.addEventListener('click', (e) => {
       const act = el.dataset.action;
+      commitRawEdit(); // iOS does not blur the text field when a button is tapped
       if (act === 'go-home') {
         e.preventDefault();
         setTab('builder');
@@ -481,21 +494,18 @@ function bindGlobalEvents() {
         savePrefs(prefs);
         render();
       } else if (act === 'install-pwa') {
-        if (deferredInstallPrompt) {
-          deferredInstallPrompt.prompt();
-          deferredInstallPrompt.userChoice.finally(() => {
-            deferredInstallPrompt = null;
-            render();
-          });
-        }
+        installer.start();
+      } else if (act === 'dismiss-install') {
+        installer.dismissBanner();
       } else if (act === 'set-mode') {
+        if (query.mode === el.dataset.mode) return;
         pushUndo();
         query.mode = el.dataset.mode;
         query.clauses = [];
         render();
       } else if (act === 'set-game-lang') {
         prefs.searchLang = el.dataset.lang;
-        prefs.syncLang = prefs.searchLang === prefs.uiLang;
+        prefs.syncLang = baseLang(prefs.searchLang) === prefs.uiLang;
         savePrefs(prefs);
         render();
       } else if (act === 'copy-main') {
@@ -506,21 +516,11 @@ function bindGlobalEvents() {
         clearTimeout(copyFlashTimer);
         copyFlashTimer = setTimeout(() => {
           justCopied = false;
-          render();
+          renderSoon();
         }, 1400);
         render();
       } else if (act === 'start-edit') {
-        editingRaw = true;
-        render();
-      } else if (act === 'toggle-edit') {
-        if (editingRaw && rawInp) {
-          pushUndo();
-          query = parseSearchString(rawInp.value, 'auto', pokedexData).state;
-          editingRaw = false;
-        } else {
-          editingRaw = true;
-        }
-        render();
+        startRawEdit();
       } else if (act === 'undo') {
         if (!undoStack.length) return;
         query = undoStack.pop();
@@ -528,19 +528,18 @@ function bindGlobalEvents() {
       } else if (act === 'clear-all') {
         pushUndo();
         query = createEmptyState(query.mode);
-        editingRaw = false;
         render();
       } else if (act === 'quick-save') {
         const str = serializeQuery(query, prefs.searchLang, pokedexData);
         if (!str) return;
         openSaveModal(str);
       } else if (act === 'share') {
-        const encoded = encodeQueryToHash(query);
-        if (!encoded) return;
-        const url = `${window.location.origin}${window.location.pathname}#q=${encoded}`;
-        window.history.replaceState(null, '', `#q=${encoded}`);
-        copyText(url);
-        showToast(t(prefs.uiLang, 'console.sharedCopied'));
+        const url = buildShareUrl(query, pokedexData);
+        if (!url) return;
+        window.history.replaceState(null, '', new URL(url).hash);
+        copyText(url, 'console.sharedCopied');
+      } else if (act === 'send-to-phone') {
+        openSendToPhone({ query, pokedex: pokedexData, prefs, copyText });
       } else if (act === 'toggle-explain') {
         explainOpen = !explainOpen;
         render();
@@ -566,9 +565,8 @@ function bindGlobalEvents() {
   });
 }
 
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
+window.addEventListener('hashchange', () => {
+  openLinkedSearch();
   render();
 });
 
@@ -579,4 +577,5 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   });
 }
 
+openLinkedSearch();
 render();

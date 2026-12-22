@@ -1,30 +1,25 @@
-import { REGION_LIST } from '../data/keywords.js';
+import { LANG_NAMES, REGION_LIST, SUPPORTED_LANGS, baseLang } from '../data/keywords.js';
 import { t } from '../data/i18n.js';
 import {
   CSV_PARSER_VERSION,
   SAMPLE_POKEDEX_CSV,
   buildDuplicateCleanupQuery,
-  buildMissingDexQuery,
   buildMissingShinyQuery,
   buildOwnedSpeciesQuery,
   buildSelectedRowsQuery,
+  buildTradeWishlistQuery,
   detectCSVFormat,
   getDisplayName,
   getTemplateCSV,
+  getTradeWishlistIds,
   normalizeCollection,
   parseCSVText,
 } from '../core/csvParser.js';
-import { normalizeText, serializeQuery } from '../core/queryEngine.js';
+import { getSpeciesIndex, normalizeText, serializeQuery } from '../core/queryEngine.js';
 import { loadStoredCsv, saveStoredCsv } from '../core/storage.js';
+import { esc } from './common.js';
 import { icon } from './icons.js';
-
-function esc(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { buildShareUrl, shareNatively } from './shareLink.js';
 
 function downloadText(filename, content) {
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
@@ -46,10 +41,10 @@ const MAPPABLE_FIELDS = [
 const PAGE_SIZE = 30;
 
 export function createCsvView(ctx) {
+  const namesById = new Map(getSpeciesIndex(ctx.pokedex).entries.map(({ sp, names }) => [sp.id, names]));
   const stored = loadStoredCsv();
   const local = {
     fileName: stored?.fileName || '',
-    rawText: stored?.rawText || '',
     delimiter: stored?.delimiter || ',',
     headers: stored?.headers || [],
     rows: stored?.rows || [],
@@ -59,7 +54,9 @@ export function createCsvView(ctx) {
     collection: null,
     mapperOpen: false,
     ownedFamily: false,
-    missingRegion: 'all',
+    wishKind: 'species', // species | shiny
+    wishRegion: 'all',
+    wishLang: '', // '' follows the game language of this device
     shinyRegion: 'all',
     shinyOwnedOnly: false,
     tableSearch: '',
@@ -75,19 +72,16 @@ export function createCsvView(ctx) {
       const detected = detectCSVFormat(local.headers, local.rows);
       local.format = detected.format;
       local.mapping = detected.mapping;
-      saveStoredCsv({
-        fileName: local.fileName,
-        rawText: local.rawText,
-        delimiter: local.delimiter,
-        headers: local.headers,
-        rows: local.rows,
-        format: local.format,
-        mapping: local.mapping,
-        manualMapping: false,
-        parserVersion: CSV_PARSER_VERSION,
-      });
+      persistCsv();
     }
     local.collection = normalizeCollection(local.rows, local.mapping, ctx.pokedex);
+  }
+
+  function persistCsv() {
+    const { fileName, delimiter, headers, rows, format, mapping, manualMapping } = local;
+    return saveStoredCsv({
+      fileName, delimiter, headers, rows, format, mapping, manualMapping, parserVersion: CSV_PARSER_VERSION,
+    });
   }
 
   function applyCsvText(text, fileName) {
@@ -99,7 +93,6 @@ export function createCsvView(ctx) {
     const detected = detectCSVFormat(parsed.headers, parsed.rows);
     local.error = '';
     local.fileName = fileName;
-    local.rawText = text;
     local.delimiter = parsed.delimiter;
     local.headers = parsed.headers;
     local.rows = parsed.rows;
@@ -109,22 +102,11 @@ export function createCsvView(ctx) {
     local.collection = normalizeCollection(local.rows, local.mapping, ctx.pokedex);
     local.selectedRowIds.clear();
     local.page = 0;
-    saveStoredCsv({
-      fileName: local.fileName,
-      rawText: local.rawText,
-      delimiter: local.delimiter,
-      headers: local.headers,
-      rows: local.rows,
-      format: local.format,
-      mapping: local.mapping,
-      manualMapping: false,
-      parserVersion: CSV_PARSER_VERSION,
-    });
+    if (!persistCsv()) ctx.toast(t(ctx.prefs.uiLang, 'csv.notPersisted'));
   }
 
   function clearCsv() {
     local.fileName = '';
-    local.rawText = '';
     local.headers = [];
     local.rows = [];
     local.format = '';
@@ -139,21 +121,92 @@ export function createCsvView(ctx) {
 
   function getFilteredRows() {
     if (!local.collection) return [];
-    const q = normalizeText(local.tableSearch);
+    const q = normalizeText(local.tableSearch).replace(/^#/, '');
     return local.collection.entries.filter((e) => {
       if (local.tableFilter === 'caught' && !e.caught) return false;
       if (local.tableFilter === 'missing' && e.caught) return false;
       if (local.tableFilter === 'shiny' && !e.shiny) return false;
       if (q) {
+        const names = e.species ? namesById.get(e.species.id) : [normalizeText(e.nameEn)];
         const match =
           String(e.dex || '').includes(q) ||
-          normalizeText(e.nameEn).includes(q) ||
-          normalizeText(e.nameDe).includes(q) ||
+          names.some((name) => name.includes(q)) ||
           normalizeText(e.nickname).includes(q);
         if (!match) return false;
       }
       return true;
     });
+  }
+
+  function renderRegionOptions(selected, uiLang) {
+    return [
+      `<option value="all">${esc(t(uiLang, 'csv.allRegions'))}</option>`,
+      ...REGION_LIST.map(
+        (r) => `<option value="${r}" ${selected === r ? 'selected' : ''}>${esc(t(uiLang, `regions.${r}`))}</option>`
+      ),
+    ].join('');
+  }
+
+  // ---- Trade wish list: a search for a friend, in the friend's game language ----
+
+  const getWishOptions = () => ({
+    kind: local.collection.stats.hasShinyData ? local.wishKind : 'species',
+    region: local.wishRegion,
+  });
+  const getWishLang = () => local.wishLang || ctx.prefs.searchLang;
+  const getWishQuery = () => buildTradeWishlistQuery(local.collection, ctx.pokedex, getWishOptions());
+
+  function getWishMessage() {
+    // Without an explicit choice the link carries no language: the friend's phone picks its own.
+    const link = buildShareUrl(getWishQuery(), ctx.pokedex, local.wishLang);
+    return t(baseLang(getWishLang()), 'csv.wish.message', { link });
+  }
+
+  function renderWishCard(uiLang) {
+    const { kind, region } = getWishOptions();
+    const wishLang = getWishLang();
+    const count = getTradeWishlistIds(local.collection, ctx.pokedex, { kind, region }).length;
+    const str = serializeQuery(getWishQuery(), wishLang, ctx.pokedex);
+    const disabled = str ? '' : 'disabled';
+    const kindButton = (value, label) =>
+      `<button type="button" class="seg-btn ${kind === value ? 'active' : ''}" aria-pressed="${kind === value}" data-action="wish-kind" data-val="${value}">${esc(t(uiLang, label))}</button>`;
+    return `
+      <section class="smart-card wish-card" id="wish-card">
+        <div class="wish-head">
+          <span class="wish-icon">${icon('gift', 20)}</span>
+          <div>
+            <h3>${esc(t(uiLang, 'csv.wish.title'))}</h3>
+            <p>${esc(t(uiLang, 'csv.wish.desc'))}</p>
+          </div>
+        </div>
+        <div class="wish-options">
+          ${
+            local.collection.stats.hasShinyData
+              ? `<div class="seg-pills">${kindButton('species', 'csv.wish.kindSpecies')}${kindButton('shiny', 'csv.wish.kindShiny')}</div>`
+              : ''
+          }
+          <div>
+            <label class="field-label" for="wish-region">${esc(t(uiLang, 'csv.wish.regionLabel'))}</label>
+            <select class="select" id="wish-region">${renderRegionOptions(region, uiLang)}</select>
+          </div>
+          <div>
+            <label class="field-label" for="wish-lang">${esc(t(uiLang, 'csv.wish.langLabel'))}</label>
+            <select class="select" id="wish-lang">${SUPPORTED_LANGS.map(
+              (l) => `<option value="${l}" ${wishLang === l ? 'selected' : ''}>${esc(LANG_NAMES[l])}</option>`
+            ).join('')}</select>
+          </div>
+        </div>
+        <div class="smart-preview">${esc(str || t(uiLang, 'csv.wish.done'))}</div>
+        <div class="row-inline">
+          <button type="button" class="btn btn-primary" data-action="wish-copy" ${disabled}>${icon('copy', 15)}<span>${esc(t(uiLang, 'csv.copyString'))}</span></button>
+          <button type="button" class="btn" data-action="wish-send" ${disabled}>${icon('share', 15)}<span>${esc(
+            t(uiLang, navigator.share ? 'csv.wish.sendLink' : 'csv.wish.copyLink')
+          )}</span></button>
+          <button type="button" class="btn" data-action="send-smart" data-kind="wish" ${disabled}>${esc(t(uiLang, 'csv.sendToBuilder'))}</button>
+          <span class="badge">${esc(t(uiLang, 'csv.wish.count', { n: count }))}</span>
+        </div>
+        <p class="field-hint">${esc(t(uiLang, 'csv.wish.note'))}</p>
+      </section>`;
   }
 
   function render(container) {
@@ -165,6 +218,11 @@ export function createCsvView(ctx) {
         <h2 class="section-title">${esc(t(uiLang, 'csv.title'))}</h2>
         <p class="section-sub">${esc(t(uiLang, 'csv.subtitle'))}</p>
       </div>
+      ${
+        local.collection
+          ? renderWishCard(uiLang)
+          : `<div class="tip-note wish-tip">${icon('gift', 16)}<span>${esc(t(uiLang, 'csv.wish.intro'))}</span></div>`
+      }
       <div class="dropzone" id="csv-dropzone">
         <div class="drop-icon">${icon('upload', 24)}</div>
         <p class="drop-title">${esc(t(uiLang, 'csv.dropTitle'))}</p>
@@ -189,9 +247,6 @@ export function createCsvView(ctx) {
       const ownedQuery = buildOwnedSpeciesQuery(col, ctx.pokedex, { useFamily: local.ownedFamily });
       const ownedStr = serializeQuery(ownedQuery, gameLang, ctx.pokedex);
 
-      const missingQuery = buildMissingDexQuery(col, ctx.pokedex, { region: local.missingRegion });
-      const missingStr = serializeQuery(missingQuery, gameLang, ctx.pokedex);
-
       const shinyQuery = buildMissingShinyQuery(col, ctx.pokedex, {
         region: local.shinyRegion,
         ownedOnly: local.shinyOwnedOnly,
@@ -206,19 +261,6 @@ export function createCsvView(ctx) {
       if (local.page >= totalPages) local.page = totalPages - 1;
       const sliceStart = local.page * PAGE_SIZE;
       const pageRows = filtered.slice(sliceStart, sliceStart + PAGE_SIZE);
-
-      const regionOptions = [
-        `<option value="all">${esc(t(uiLang, 'csv.allRegions'))}</option>`,
-        ...REGION_LIST.map(
-          (r) => `<option value="${r}" ${local.missingRegion === r ? 'selected' : ''}>${esc(t(uiLang, `regions.${r}`))}</option>`
-        ),
-      ].join('');
-      const shinyRegionOptions = [
-        `<option value="all">${esc(t(uiLang, 'csv.allRegions'))}</option>`,
-        ...REGION_LIST.map(
-          (r) => `<option value="${r}" ${local.shinyRegion === r ? 'selected' : ''}>${esc(t(uiLang, `regions.${r}`))}</option>`
-        ),
-      ].join('');
 
       body += `
         <div class="panel-card">
@@ -283,21 +325,8 @@ export function createCsvView(ctx) {
 
           <div class="smart-card">
             <div class="row-inline" style="justify-content:space-between;">
-              <h3>${esc(t(uiLang, 'csv.missingTitle'))}</h3>
-              <select class="select" style="width:auto;padding:4px 8px;font-size:0.78rem;" id="missing-region-sel">${regionOptions}</select>
-            </div>
-            <p>${esc(t(uiLang, 'csv.missingDesc'))}</p>
-            <div class="smart-preview">${esc(missingStr || '—')}</div>
-            <div class="row-inline">
-              <button type="button" class="btn btn-primary btn-sm" data-action="copy-smart" data-kind="missing" ${missingStr ? '' : 'disabled'}>${icon('copy', 14)}<span>${esc(t(uiLang, 'csv.copyString'))}</span></button>
-              <button type="button" class="btn btn-sm" data-action="send-smart" data-kind="missing" ${missingStr ? '' : 'disabled'}>${esc(t(uiLang, 'csv.sendToBuilder'))}</button>
-            </div>
-          </div>
-
-          <div class="smart-card">
-            <div class="row-inline" style="justify-content:space-between;">
               <h3>${esc(t(uiLang, 'csv.missingShinyTitle'))}</h3>
-              <select class="select" style="width:auto;padding:4px 8px;font-size:0.78rem;" id="shiny-region-sel" ${st.hasShinyData ? '' : 'disabled'}>${shinyRegionOptions}</select>
+              <select class="select" style="width:auto;padding:4px 8px;font-size:0.78rem;" id="shiny-region-sel" ${st.hasShinyData ? '' : 'disabled'}>${renderRegionOptions(local.shinyRegion, uiLang)}</select>
             </div>
             <p>${esc(st.hasShinyData ? t(uiLang, 'csv.missingShinyDesc') : t(uiLang, 'csv.noShinyColHint'))}</p>
             ${
@@ -386,7 +415,7 @@ export function createCsvView(ctx) {
                           if (e.purified) badges.push(`<span class="badge badge-blue">${esc(t(uiLang, 'keywords.purified'))}</span>`);
                           if (!e.caught) badges.push(`<span class="badge">${esc(t(uiLang, 'csv.filterMissing'))}</span>`);
                           return `<tr>
-                            <td><input type="checkbox" data-sel-row="${e.rowIdx}" ${checked ? 'checked' : ''} /></td>
+                            <td><input type="checkbox" data-sel-row="${e.rowIdx}" aria-label="${esc(getDisplayName(e, uiLang))}" ${checked ? 'checked' : ''} /></td>
                             <td style="font-family:var(--font-mono);">#${e.dex || '?'}</td>
                             <td><strong>${esc(getDisplayName(e, uiLang))}</strong>${e.nickname ? ` <span style="color:var(--text-muted);font-size:0.78rem;">(${esc(e.nickname)})</span>` : ''}</td>
                             <td style="font-family:var(--font-mono);">${e.cp || '—'}</td>
@@ -456,23 +485,17 @@ export function createCsvView(ctx) {
         local.mapping[sel.dataset.mapField] = Number(sel.value);
         local.manualMapping = true;
         local.collection = normalizeCollection(local.rows, local.mapping, ctx.pokedex);
-        saveStoredCsv({
-          fileName: local.fileName,
-          rawText: local.rawText,
-          delimiter: local.delimiter,
-          headers: local.headers,
-          rows: local.rows,
-          format: local.format,
-          mapping: local.mapping,
-          manualMapping: true,
-          parserVersion: CSV_PARSER_VERSION,
-        });
+        persistCsv();
         render(container);
       });
     });
 
-    container.querySelector('#missing-region-sel')?.addEventListener('change', (e) => {
-      local.missingRegion = e.target.value;
+    container.querySelector('#wish-region')?.addEventListener('change', (e) => {
+      local.wishRegion = e.target.value;
+      render(container);
+    });
+    container.querySelector('#wish-lang')?.addEventListener('change', (e) => {
+      local.wishLang = e.target.value;
       render(container);
     });
     container.querySelector('#shiny-region-sel')?.addEventListener('change', (e) => {
@@ -511,7 +534,7 @@ export function createCsvView(ctx) {
     function getSmartQueryByKind(kind) {
       if (!local.collection) return { mode: 'storage', clauses: [] };
       if (kind === 'owned') return buildOwnedSpeciesQuery(local.collection, ctx.pokedex, { useFamily: local.ownedFamily });
-      if (kind === 'missing') return buildMissingDexQuery(local.collection, ctx.pokedex, { region: local.missingRegion });
+      if (kind === 'wish') return getWishQuery();
       if (kind === 'missingShiny') {
         return buildMissingShinyQuery(local.collection, ctx.pokedex, {
           region: local.shinyRegion,
@@ -523,7 +546,7 @@ export function createCsvView(ctx) {
     }
 
     container.querySelectorAll('[data-action]').forEach((el) => {
-      el.addEventListener('click', () => {
+      el.addEventListener('click', async () => {
         const act = el.dataset.action;
         if (act === 'pick-csv') fileInput?.click();
         else if (act === 'load-demo') {
@@ -542,6 +565,14 @@ export function createCsvView(ctx) {
         } else if (act === 'owned-mode') {
           local.ownedFamily = el.dataset.fam === '1';
           render(container);
+        } else if (act === 'wish-kind') {
+          local.wishKind = el.dataset.val;
+          render(container);
+        } else if (act === 'wish-copy') {
+          ctx.copyText(serializeQuery(getWishQuery(), getWishLang(), ctx.pokedex));
+        } else if (act === 'wish-send') {
+          const text = getWishMessage();
+          if (!(await shareNatively({ text }))) ctx.copyText(text);
         } else if (act === 'copy-smart') {
           const str = serializeQuery(getSmartQueryByKind(el.dataset.kind), gameLang, ctx.pokedex);
           ctx.copyText(str);
@@ -551,7 +582,11 @@ export function createCsvView(ctx) {
         } else if (act === 'combine-smart') {
           const extra = getSmartQueryByKind(el.dataset.kind);
           ctx.pushUndo();
-          ctx.query.mode = 'storage';
+          if (ctx.query.mode !== 'storage') {
+            // Friend List filters mean nothing in the Pokémon storage.
+            ctx.query.mode = 'storage';
+            ctx.query.clauses = [];
+          }
           ctx.query.clauses.push(...extra.clauses);
           ctx.onQueryChange();
           ctx.setTab('builder');

@@ -3,13 +3,23 @@
 const CACHE_PREFIX = 'pogosearch-';
 const CACHE_NAME = `${CACHE_PREFIX}__CACHE_VERSION__`;
 const PRECACHE_URLS = self.__PRECACHE_URLS__;
+const PRECACHED = new Set(PRECACHE_URLS.map((url) => new URL(url, self.location.href).href));
+
+function matchCached(key) {
+  return caches
+    .open(CACHE_NAME)
+    .then((cache) => cache.match(key))
+    .catch(() => undefined); // broken or cleared storage must not break the page
+}
 
 // Cache every file of this build up front, so the app opens offline right after the first visit.
+// "reload" skips the browser's HTTP cache: GitHub Pages lets it keep files for 10 minutes, which
+// would mix files of the previous deploy into the new cache.
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) => cache.addAll(PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -33,32 +43,16 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
 
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-
   // Pages: network first so a new deploy shows up right away, cached index.html when offline.
   // The network copy is not cached: it may point to assets that only the next service worker has.
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request).catch(() =>
-        caches.open(CACHE_NAME).then((cache) => cache.match('./index.html'))
-      )
-    );
+    event.respondWith(fetch(request).catch(() => matchCached('./index.html').then((page) => page || Response.error())));
     return;
   }
 
-  // Assets: their names carry a content hash, so the cached copy is always right.
-  event.respondWith(
-    caches.match(request).then(
-      (cached) =>
-        cached ||
-        fetch(request).then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-    )
-  );
+  // Assets of this build: their names carry a content hash, so the cached copy is always right.
+  // Everything else goes straight to the network. That includes the manifest and the icons, which
+  // the browser needs fresh to install the app.
+  if (!PRECACHED.has(request.url)) return;
+  event.respondWith(matchCached(request).then((cached) => cached || fetch(request)));
 });

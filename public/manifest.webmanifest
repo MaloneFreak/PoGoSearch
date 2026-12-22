@@ -1,7 +1,7 @@
 {
   "name": "PoGoSearch — Pokémon GO Search Builder",
   "short_name": "PoGoSearch",
-  "description": "Visual Pokémon GO search string builder in EN, PT-BR, and DE with CSV Pokédex import and offline PWA support.",
+  "description": "Visual Pokémon GO search string builder in EN, PT-BR, ES, and DE with raid counters, trade wish lists, CSV Pokédex import, and offline PWA support.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

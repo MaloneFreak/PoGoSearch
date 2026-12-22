@@ -85,6 +85,12 @@ const ICON_PATHS = {
   chevronRight: `<polyline points="9 18 15 12 9 6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
   plus: `<line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
     <line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>`,
+  qr: `<rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1" stroke="currentColor" stroke-width="1.8" fill="none"/>
+    <rect x="14" y="3.5" width="6.5" height="6.5" rx="1" stroke="currentColor" stroke-width="1.8" fill="none"/>
+    <rect x="3.5" y="14" width="6.5" height="6.5" rx="1" stroke="currentColor" stroke-width="1.8" fill="none"/>
+    <path d="M14 14h2.5v2.5M20.5 14v.01M14 20.5v-1M17.5 20.5h3v-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
+  swords: `<path d="M4 3.5h3.2L18 14.3M20 3.5h-3.2L6 14.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M14.5 17.5l5-5M17 15l3.8 3.8-2 2L15 17M9.5 17.5l-5-5M7 15l-3.8 3.8 2 2L9 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`,
   install: `<rect x="4" y="3" width="16" height="14" rx="2" stroke="currentColor" stroke-width="1.8" fill="none"/>
     <polyline points="9 11 12 14 15 11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
     <line x1="12" y1="7" x2="12" y2="14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>

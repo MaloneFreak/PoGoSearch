@@ -5,6 +5,14 @@ import { join, relative, resolve, sep } from 'node:path';
 const VERSION_PLACEHOLDER = '__CACHE_VERSION__';
 const URLS_PLACEHOLDER = 'self.__PRECACHE_URLS__';
 
+/**
+ * Files the page needs to run offline. The manifest and the icons stay out: the browser reads them
+ * to install the app, and an old or missing cached copy makes the install fail.
+ */
+export function isPrecached(path) {
+  return path !== 'sw.js' && path !== 'manifest.webmanifest' && path !== 'favicon.svg' && !path.startsWith('icons/') && !path.endsWith('.map');
+}
+
 function listFiles(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = join(dir, entry.name);
@@ -38,7 +46,7 @@ export function renderServiceWorker(template, files) {
   };
 }
 
-/** Vite plugin: writes dist/sw.js after the build, precaching every file in dist. */
+/** Vite plugin: writes dist/sw.js after the build, precaching the files the app needs offline. */
 export function serviceWorkerPlugin({ template = 'src/sw.js' } = {}) {
   let config;
   return {
@@ -52,7 +60,7 @@ export function serviceWorkerPlugin({ template = 'src/sw.js' } = {}) {
       const outDir = options.dir || resolve(config.root, config.build.outDir);
       const files = listFiles(outDir)
         .map((full) => ({ full, path: relative(outDir, full).split(sep).join('/') }))
-        .filter(({ path }) => path !== 'sw.js' && !path.endsWith('.map'))
+        .filter(({ path }) => isPrecached(path))
         .map(({ full, path }) => ({ path, content: readFileSync(full) }));
       const { source } = renderServiceWorker(readFileSync(resolve(config.root, template), 'utf8'), files);
       writeFileSync(join(outDir, 'sw.js'), source);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import pokedex from '../src/data/pokedex.json' with { type: 'json' };
 import {
   buildDuplicateCleanupQuery,
-  buildMissingDexQuery,
+  buildDuplicateCleanupQuery,
   buildMissingShinyQuery,
   buildOwnedSpeciesQuery,
   buildSelectedRowsQuery,
@@ -11,6 +11,8 @@ import {
   normalizeCollection,
   parseCSVText,
   resolveSpecies,
+  buildTradeWishlistQuery,
+  getTradeWishlistIds,
 } from '../src/core/csvParser.js';
 import { serializeQuery } from '../src/core/queryEngine.js';
 
@@ -83,9 +85,6 @@ describe('csvParser — format detection & normalization', () => {
     const ownedFam = buildOwnedSpeciesQuery(col, pokedex, { useFamily: true });
     expect(serializeQuery(ownedFam, 'de', pokedex)).toBe('+Bisasam,+Glurak');
 
-    const missingKanto = buildMissingDexQuery(col, pokedex, { region: 'kanto' });
-    expect(serializeQuery(missingKanto, 'en')).toBe('3-5,7-151');
-
     const missingShinyOwned = buildMissingShinyQuery(col, pokedex, { region: 'kanto', ownedOnly: true });
     expect(serializeQuery(missingShinyOwned, 'en')).toBe('1-2');
   });
@@ -133,7 +132,6 @@ describe('csvParser — format detection & normalization', () => {
     expect(col.entries[0]).toMatchObject({
       dex: 73,
       nameEn: 'Tentacruel',
-      nameDe: 'Tentoxa',
       cp: 1239,
       atk: 15,
       def: 15,
@@ -212,5 +210,43 @@ describe('csvParser — species resolution', () => {
     expect(resolveSpecies('', 'Alolan Vulpix', pokedex).id).toBe(37);
     expect(resolveSpecies('', 'Shadow Mewtwo (Armored)', pokedex).id).toBe(150);
     expect(resolveSpecies('', 'Missingno', pokedex)).toBeNull();
+  });
+});
+
+describe('csvParser — trade wish list', () => {
+  const collect = (csv) => {
+    const { headers, rows } = parseCSVText(csv);
+    return normalizeCollection(rows, detectCSVFormat(headers, rows).mapping, pokedex);
+  };
+
+  it('asks a friend for the species that are missing', () => {
+    const col = collect('Dex,Name,Caught\n1,Bulbasaur,yes\n2,Ivysaur,yes\n6,Charizard,yes\n7,Squirtle,no');
+    const query = buildTradeWishlistQuery(col, pokedex, { region: 'kanto' });
+    // Mew (151) is mythical, so nobody can trade it.
+    expect(serializeQuery(query, 'pt', pokedex)).toBe('3-5,7-150&!trocado&!sombroso');
+    expect(serializeQuery(query, 'es', pokedex)).toBe('3-5,7-150&!intercambiados&!oscuro');
+  });
+
+  it('asks for shinies of species already caught', () => {
+    const col = collect('Dex,Name,Caught,Shiny\n1,Bulbasaur,yes,yes\n2,Ivysaur,yes,no');
+    const query = buildTradeWishlistQuery(col, pokedex, { kind: 'shiny', region: 'kanto' });
+    expect(serializeQuery(query, 'en', pokedex)).toBe('2-150&shiny&!traded&!shadow');
+  });
+
+  it('keeps the two mythicals that can be traded and is empty when nothing is missing', () => {
+    const none = { ownedDexIds: [], shinyDexIds: [] };
+    const ids = getTradeWishlistIds(none, pokedex);
+    expect(ids).toContain(808);
+    expect(ids).toContain(809);
+    expect(ids).not.toContain(251);
+    const all = { ownedDexIds: pokedex.map((sp) => sp.id), shinyDexIds: [] };
+    expect(buildTradeWishlistQuery(all, pokedex).clauses).toEqual([]);
+  });
+
+  it('suggests no duplicate cleanup when there is no strong copy to keep', () => {
+    const weak = collect('Dex,Name,CP,Atk IV,Def IV,Sta IV\n1,Bulbasaur,100,1,1,1\n1,Bulbasaur,120,2,2,2');
+    expect(buildDuplicateCleanupQuery(weak).clauses).toEqual([]);
+    const strong = collect('Dex,Name,CP,Atk IV,Def IV,Sta IV\n1,Bulbasaur,100,1,1,1\n1,Bulbasaur,900,15,15,15');
+    expect(serializeQuery(buildDuplicateCleanupQuery(strong), 'en')).toMatch(/^1&0\*,1\*,2\*&/);
   });
 });

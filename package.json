@@ -1,7 +1,7 @@
 {
   "name": "pogosearch",
   "version": "1.0.0",
-  "description": "PoGoSearch — Visual Pokémon GO search string builder (PT-BR, EN, DE) with CSV Pokédex import & offline PWA",
+  "description": "PoGoSearch — Visual Pokémon GO search string builder (PT-BR, EN, ES, DE) with CSV Pokédex import & offline PWA",
   "type": "module",
   "private": true,
   "scripts": {
@@ -11,7 +11,11 @@
     "test": "vitest run",
     "gen:pokedex": "node scripts/generate-pokedex.mjs"
   },
+  "dependencies": {
+    "uqr": "^0.1.3"
+  },
   "devDependencies": {
+    "jsqr": "^1.4.0",
     "vite": "^6.4.6",
     "vitest": "^2.1.9"
   }

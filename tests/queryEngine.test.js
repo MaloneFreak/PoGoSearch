@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import pokedex from '../src/data/pokedex.json' with { type: 'json' };
+import { FRIEND_KEYS, KEYWORDS, SUPPORTED_LANGS } from '../src/data/keywords.js';
 import {
   compressDexIds,
-  decodeQueryFromHash,
-  encodeQueryToHash,
   formatDexRangesString,
   formatRange,
   getSpeciesIndex,
+  getSpeciesLabel,
   parseSearchString,
+  sanitizeState,
+  searchSpecies,
   serializeQuery,
   serializeTerm,
   translateSearchString,
@@ -121,20 +123,6 @@ describe('queryEngine — parsing, translation & warnings', () => {
     const p2 = parseSearchString('@megahorn&@counter', 'en', pokedex);
     expect(p2.warnings.some((w) => w.code === 'shortcut')).toBe(true);
   });
-
-  it('encodes and decodes share hash round-trip cleanly', () => {
-    const state = {
-      mode: 'storage',
-      clauses: [
-        { terms: [{ kind: 'species', value: 'Pikachu', family: true }] },
-        { terms: [{ kind: 'keyword', key: 'shiny' }] },
-      ],
-    };
-    const encoded = encodeQueryToHash(state);
-    expect(encoded.length).toBeGreaterThan(5);
-    const decoded = decodeQueryFromHash(`#q=${encoded}`);
-    expect(decoded).toEqual(state);
-  });
 });
 
 describe('queryEngine — species index', () => {
@@ -143,5 +131,74 @@ describe('queryEngine — species index', () => {
     expect(getSpeciesIndex(pokedex).byId.get(669).en).toBe('Flabébé');
     expect(translateSearchString('flabebe', 'de', 'auto', pokedex).output).toBe('Flabébé');
     expect(translateSearchString('+glurak', 'en', 'auto', pokedex).output).toBe('+Charizard');
+  });
+});
+
+describe('queryEngine — Spanish', () => {
+  it('writes the keywords of each Spanish version of the game', () => {
+    const query = parseSearchString('shiny&mythical&fighting&bug&unova&@special', 'en', pokedex).state;
+    expect(serializeQuery(query, 'es', pokedex)).toBe('variocolor&singular&lucha&bicho&teselia&@especial');
+    expect(serializeQuery(query, 'es419', pokedex)).toBe('brillante&mítico&pelea&insecto&unova&@especial');
+  });
+
+  it('reads both Spanish versions and tells them apart', () => {
+    const spain = translateSearchString('4*&variocolor&!oscuro&fuego', 'en', 'auto', pokedex);
+    expect(spain).toMatchObject({ detectedLang: 'es', output: '4*&shiny&!shadow&fire' });
+    const latam = translateSearchString('4*&brillante&!oscuro&fuego', 'en', 'auto', pokedex);
+    expect(latam).toMatchObject({ detectedLang: 'es419', output: '4*&shiny&!shadow&fire' });
+  });
+
+  it('keeps every keyword the same after a round trip in every game language', () => {
+    for (const lang of SUPPORTED_LANGS) {
+      for (const key of Object.keys(KEYWORDS)) {
+        const mode = FRIEND_KEYS.includes(key) ? 'friends' : 'storage';
+        const text = serializeQuery({ mode, clauses: [{ terms: [{ kind: 'keyword', key }] }] }, lang, pokedex);
+        const [term] = parseSearchString(text, lang, pokedex, mode).state.clauses[0].terms;
+        expect(`${lang} ${text} -> ${serializeTerm(term, 'en')}`).toBe(`${lang} ${text} -> ${KEYWORDS[key].en}`);
+      }
+    }
+  });
+});
+
+describe('queryEngine — species names in every language', () => {
+  it('writes the names Pokémon GO uses in Brazilian Portuguese and Spanish', () => {
+    const query = {
+      clauses: [{ terms: [{ kind: 'species', value: 'Great Tusk', family: true }, { kind: 'species', value: 'Type: Null' }] }],
+    };
+    expect(serializeQuery(query, 'pt', pokedex)).toBe('+Presa Grande,Tipo Nulo');
+    expect(serializeQuery(query, 'es', pokedex)).toBe('+Colmilargo,Código Cero');
+  });
+
+  it('suggests species by name in any language or by number, best match first', () => {
+    expect(searchSpecies('glurak', pokedex)[0].en).toBe('Charizard');
+    expect(searchSpecies('mew', pokedex).map((sp) => sp.en)).toEqual(['Mewtwo', 'Mew']);
+    expect(searchSpecies('#150', pokedex)[0].en).toBe('Mewtwo');
+    expect(searchSpecies('', pokedex)).toEqual([]);
+  });
+
+  it('shows the matched name next to the local one', () => {
+    const [charizard] = searchSpecies('glurak', pokedex);
+    expect(getSpeciesLabel(charizard, 'pt', 'glurak')).toBe('Charizard · Glurak');
+    expect(getSpeciesLabel(charizard, 'pt', 'chari')).toBe('Charizard');
+  });
+});
+
+describe('queryEngine — outside data', () => {
+  it('warns that the game ignores "!" before IV filters', () => {
+    const codes = parseSearchString('!4attack', 'en', pokedex).warnings.map((w) => w.code);
+    expect(codes).toContain('negatedIv');
+  });
+
+  it('drops unknown terms and fields from imported searches', () => {
+    const state = sanitizeState({
+      mode: 'other',
+      clauses: [
+        { terms: [{ kind: 'keyword', key: 'shiny', extra: '<img>' }, { kind: 'keyword', key: 'constructor' }, null] },
+        { terms: [{ kind: 'nope' }] },
+        'x',
+      ],
+    });
+    expect(state).toEqual({ mode: 'storage', clauses: [{ terms: [{ kind: 'keyword', key: 'shiny', negated: false }] }] });
+    expect(sanitizeState({ clauses: 'x' })).toBeNull();
   });
 });

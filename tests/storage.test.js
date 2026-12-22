@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { detectDefaultLang, loadPrefs } from '../src/core/storage.js';
+import { createSavedItem, detectDefaultLang, gameLangFor, loadPrefs, validateImportedSaved } from '../src/core/storage.js';
 
 describe('storage — browser language auto-detection', () => {
   it('picks PT, DE, or EN from browser locale lists', () => {
@@ -13,15 +13,49 @@ describe('storage — browser language auto-detection', () => {
   });
 
   it('falls back to English for unsupported or missing locales', () => {
-    expect(detectDefaultLang(['fr-FR', 'es-ES', 'ja'])).toBe('en');
+    expect(detectDefaultLang(['fr-FR', 'it-IT', 'ja'])).toBe('en');
     expect(detectDefaultLang([])).toBe('en');
     expect(detectDefaultLang('it-IT')).toBe('en');
+  });
+
+  it('picks the Spanish version of the game from the locale', () => {
+    expect(detectDefaultLang(['es-MX', 'en-US'])).toBe('es');
+    expect(gameLangFor('es', ['es-ES'])).toBe('es');
+    expect(gameLangFor('es', ['es'])).toBe('es');
+    expect(gameLangFor('es', ['en-US', 'es-AR'])).toBe('es419');
+    expect(gameLangFor('es', ['es-419'])).toBe('es419');
+    expect(gameLangFor('de', ['es-AR'])).toBe('de');
+    expect(loadPrefs(['es-CL'])).toMatchObject({ uiLang: 'es', searchLang: 'es419' });
   });
 
   it('uses detected language as default in loadPrefs when nothing is stored', () => {
     expect(loadPrefs(['de-DE'])).toMatchObject({ uiLang: 'de', searchLang: 'de' });
     expect(loadPrefs(['pt-BR'])).toMatchObject({ uiLang: 'pt', searchLang: 'pt' });
     expect(loadPrefs(['ja-JP'])).toMatchObject({ uiLang: 'en', searchLang: 'en' });
+  });
+});
+
+describe('storage — saved searches', () => {
+  const state = { mode: 'storage', clauses: [{ terms: [{ kind: 'keyword', key: 'shiny', negated: false }] }] };
+
+  it('cleans imported backups and gives every item a new id', () => {
+    const [item, ...rest] = validateImportedSaved([
+      { id: '"><img src=x onerror=alert(1)>', name: ' Test ', notes: null, state, createdAt: 'not a date' },
+      { id: 'a', name: 'No search', state: { clauses: [] } },
+      { id: 'b', state },
+      null,
+    ]);
+    expect(rest).toEqual([]);
+    expect(item).toMatchObject({ name: 'Test', notes: '', state });
+    expect(item.id).toMatch(/^q_\w+$/);
+    expect(Number.isNaN(Date.parse(item.createdAt))).toBe(false);
+    expect(validateImportedSaved({ not: 'a list' })).toBeNull();
+  });
+
+  it('limits the length of names and notes', () => {
+    const item = createSavedItem({ name: 'n'.repeat(500), notes: 'x'.repeat(900), state });
+    expect(item.name).toHaveLength(120);
+    expect(item.notes).toHaveLength(400);
   });
 });
 

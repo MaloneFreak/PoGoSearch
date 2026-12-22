@@ -13,16 +13,10 @@ import {
   WILD_EXCLUSIONS,
 } from '../data/keywords.js';
 import { t } from '../data/i18n.js';
-import { compressDexIds, getSpeciesIndex, normalizeText } from '../core/queryEngine.js';
+import { normalizeText } from '../core/queryEngine.js';
+import { esc } from './common.js';
 import { icon } from './icons.js';
-
-function esc(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { bindSpeciesPicker, renderSpeciesPicker } from './speciesPicker.js';
 
 export function createBuilderView(ctx) {
   const local = {
@@ -41,28 +35,63 @@ export function createBuilderView(ctx) {
     drafts: {},
   };
 
-  function getSingleKeywordState(key) {
-    const clauses = ctx.query.clauses;
-    for (const c of clauses) {
-      if (c.terms.length === 1 && c.terms[0].kind === 'keyword' && c.terms[0].key === key) {
-        return c.terms[0].negated ? 'exc' : 'inc';
-      }
-    }
-    return '';
+  // ---- Filters that take a whole clause with one term ----
+
+  function findSingle(test) {
+    return ctx.query.clauses.findIndex((c) => c.terms.length === 1 && test(c.terms[0]));
   }
 
-  function toggleKeyword(key) {
+  function getSingleState(test) {
+    const idx = findSingle(test);
+    if (idx === -1) return '';
+    return ctx.query.clauses[idx].terms[0].negated ? 'exc' : 'inc';
+  }
+
+  /** Include, then exclude, then remove. */
+  function cycleSingle(test, term) {
     ctx.pushUndo();
     const clauses = ctx.query.clauses;
-    const idx = clauses.findIndex(
-      (c) => c.terms.length === 1 && c.terms[0].kind === 'keyword' && c.terms[0].key === key
-    );
-    if (idx === -1) {
-      clauses.push({ terms: [{ kind: 'keyword', key, negated: false }] });
-    } else if (!clauses[idx].terms[0].negated) {
-      clauses[idx].terms[0].negated = true;
-    } else {
-      clauses.splice(idx, 1);
+    const idx = findSingle(test);
+    if (idx === -1) clauses.push({ terms: [{ ...term, negated: false }] });
+    else if (!clauses[idx].terms[0].negated) clauses[idx].terms[0].negated = true;
+    else clauses.splice(idx, 1);
+    ctx.onQueryChange();
+  }
+
+  /** For a pair of buttons that are opposites: turns one on, swaps it for the other, or turns it off. */
+  function switchSingle(test, term) {
+    ctx.pushUndo();
+    const clauses = ctx.query.clauses;
+    const idx = findSingle(test);
+    if (idx === -1) clauses.push({ terms: [term] });
+    else if (Boolean(clauses[idx].terms[0].negated) !== term.negated) clauses[idx].terms[0].negated = term.negated;
+    else clauses.splice(idx, 1);
+    ctx.onQueryChange();
+  }
+
+  const isKeyword = (key) => (tm) => tm.kind === 'keyword' && tm.key === key;
+  const isMoveType = (key) => (tm) => tm.kind === 'move' && tm.moveType === key && (tm.slot || '') === local.moveSlot;
+  const isMoveFlag = (flag) => (tm) => tm.kind === 'move' && tm.moveFlag === flag && (tm.slot || '') === local.moveSlot;
+  // The game names an empty second charged move "move_name_0000", so "@3mov..." finds who has none.
+  const isEmptySecondMove = (tm) =>
+    tm.kind === 'move' && !tm.moveFlag && !tm.moveType && /^3mov(e|e_name_0000)?$/i.test(`${tm.slot || ''}${tm.value}`);
+  const isAnyTag = (tm) => tm.kind === 'tag' && !tm.value && !tm.noHash;
+
+  function getSingleKeywordState(key) {
+    return getSingleState(isKeyword(key));
+  }
+
+  /** Adds a one-term clause unless the same one is already in the search. */
+  function addOnce(term) {
+    const same = (tm) =>
+      tm.kind === term.kind &&
+      (tm.slot || '') === (term.slot || '') &&
+      Boolean(tm.noHash) === Boolean(term.noHash) &&
+      Boolean(tm.negated) === Boolean(term.negated) &&
+      normalizeText(tm.value) === normalizeText(term.value);
+    if (findSingle(same) === -1) {
+      ctx.pushUndo();
+      ctx.query.clauses.push({ terms: [term] });
     }
     ctx.onQueryChange();
   }
@@ -216,8 +245,8 @@ export function createBuilderView(ctx) {
     const idx = clauses.findIndex(
       (c) => c.terms.length === 1 && c.terms[0].kind === 'range' && c.terms[0].key === rangeKey && Boolean(c.terms[0].negated) === Boolean(negated)
     );
-    const hasMin = min !== '' && min !== null && !Number.isNaN(Number(min));
-    const hasMax = max !== '' && max !== null && !Number.isNaN(Number(max));
+    const hasMin = min !== '' && min !== null && Number(min) >= 0;
+    const hasMax = max !== '' && max !== null && Number(max) >= 0;
     const done = deferRender ? ctx.renderSoon : ctx.onQueryChange;
     if (!hasMin && !hasMax) {
       if (idx !== -1) clauses.splice(idx, 1);
@@ -303,24 +332,66 @@ export function createBuilderView(ctx) {
     ctx.onQueryChange();
   }
 
-  function addSpeciesTerm(name, family, negated) {
-    if (!name) return;
-    ctx.pushUndo();
+  // Species and Dex ranges share one OR group: joined with "&" they would cancel each other out.
+  function addToSpeciesGroup(term) {
     const clauses = ctx.query.clauses;
-    if (negated) {
-      clauses.push({ terms: [{ kind: 'species', value: name, family, negated: true }] });
-    } else {
-      const spGroup = clauses.findIndex(
-        (c) => c.terms.length > 0 && c.terms.every((tm) => tm.kind === 'species' && !tm.negated)
-      );
-      if (spGroup !== -1) {
-        clauses[spGroup].terms.push({ kind: 'species', value: name, family, negated: false });
-      } else {
-        clauses.push({ terms: [{ kind: 'species', value: name, family, negated: false }] });
-      }
-    }
+    const isSpecies = (tm) => tm.kind === 'species' || tm.kind === 'dex';
+    const key = (tm) => [tm.kind, normalizeText(tm.value), Boolean(tm.family), tm.min, tm.max, Boolean(tm.negated)].join('|');
+    if (clauses.some((c) => c.terms.every(isSpecies) && c.terms.some((tm) => key(tm) === key(term)))) return;
+    ctx.pushUndo();
+    const group = term.negated
+      ? null
+      : ctx.query.clauses.find((c) => c.terms.length > 0 && c.terms.every((tm) => isSpecies(tm) && !tm.negated));
+    if (group) group.terms.push(term);
+    else ctx.query.clauses.push({ terms: [term] });
+  }
+
+  function addSpeciesTerm(name) {
+    addToSpeciesGroup({ kind: 'species', value: name, family: local.speciesFamily, negated: local.speciesExclude });
     local.speciesQuery = '';
     local.acOpen = false;
+    ctx.onQueryChange();
+  }
+
+  const IV_PRESETS = {
+    pvp: { attack: [0, 1], defense: [3, 4], ivhp: [3, 4] },
+    nundo: { attack: [0, 0], defense: [0, 0], ivhp: [0, 0] },
+  };
+
+  function isIvPresetActive(preset) {
+    if (preset === 'hundo') return ['0*', '1*', '2*', '3*', '4*'].every((s) => getStarState(s) === (s === '4*' ? 'inc' : ''));
+    return Object.entries(IV_PRESETS[preset]).every(([stat, [min, max]]) => {
+      const cur = getIvRange(stat);
+      return cur.min === min && cur.max === max;
+    });
+  }
+
+  /** Replaces the current IV filters with the preset, or removes them if it was already on. */
+  function toggleIvPreset(preset) {
+    const wasActive = isIvPresetActive(preset);
+    const kind = preset === 'hundo' ? 'star' : 'iv';
+    ctx.pushUndo();
+    const clauses = ctx.query.clauses;
+    for (let i = clauses.length - 1; i >= 0; i--) {
+      if (clauses[i].terms.every((tm) => tm.kind === kind)) clauses.splice(i, 1);
+    }
+    if (!wasActive && preset === 'hundo') {
+      clauses.push({ terms: [{ kind: 'star', value: '4*', negated: false }] });
+    } else if (!wasActive) {
+      for (const [key, [min, max]] of Object.entries(IV_PRESETS[preset])) {
+        clauses.push({ terms: [{ kind: 'iv', key, min, max, negated: false }] });
+      }
+    }
+    ctx.onQueryChange();
+  }
+
+  /** "Not unlocked" for a Max Move: replaces a level filter of the same move. */
+  function toggleMaxLocked(rangeKey) {
+    const isRange = (tm) => tm.kind === 'range' && tm.key === rangeKey;
+    ctx.pushUndo();
+    const wasLocked = getSingleState(isRange) === 'exc';
+    ctx.query.clauses = ctx.query.clauses.filter((c) => !(c.terms.length === 1 && isRange(c.terms[0])));
+    if (!wasLocked) ctx.query.clauses.push({ terms: [{ kind: 'range', key: rangeKey, min: 1, max: 3, negated: true }] });
     ctx.onQueryChange();
   }
 
@@ -336,42 +407,6 @@ export function createBuilderView(ctx) {
     return '';
   }
 
-  function getMoveTypeState(typeKey) {
-    const slot = local.moveSlot || '';
-    for (const c of ctx.query.clauses) {
-      if (
-        c.terms.length === 1 &&
-        c.terms[0].kind === 'move' &&
-        c.terms[0].moveType === typeKey &&
-        (c.terms[0].slot || '') === slot
-      ) {
-        return c.terms[0].negated ? 'exc' : 'inc';
-      }
-    }
-    return '';
-  }
-
-  function toggleMoveType(typeKey) {
-    ctx.pushUndo();
-    const slot = local.moveSlot || '';
-    const clauses = ctx.query.clauses;
-    const idx = clauses.findIndex(
-      (c) =>
-        c.terms.length === 1 &&
-        c.terms[0].kind === 'move' &&
-        c.terms[0].moveType === typeKey &&
-        (c.terms[0].slot || '') === slot
-    );
-    if (idx === -1) {
-      clauses.push({ terms: [{ kind: 'move', slot, moveType: typeKey, value: typeKey, negated: false }] });
-    } else if (!clauses[idx].terms[0].negated) {
-      clauses[idx].terms[0].negated = true;
-    } else {
-      clauses.splice(idx, 1);
-    }
-    ctx.onQueryChange();
-  }
-
   function filterMatches(uiLang, catId, extraWords = []) {
     const q = normalizeText(local.quickFilter);
     if (!q) return true;
@@ -380,17 +415,24 @@ export function createBuilderView(ctx) {
     return extraWords.some((w) => normalizeText(w).includes(q));
   }
 
+  /** Button that shows its state: green when included, coral when excluded. */
+  function renderStateChip(state, attrs, labelHtml, uiLang) {
+    const cls = state === 'inc' ? 'state-inc' : state === 'exc' ? 'state-exc' : '';
+    const badge = state === 'inc' ? icon('check', 13) : state === 'exc' ? '<span class="chip-bang" aria-hidden="true">!</span>' : '';
+    return `<button type="button" class="filter-chip ${cls}" aria-pressed="${chipAriaPressed(state)}" ${attrs}>${badge}<span>${labelHtml}</span>${chipStateSr(state, uiLang)}</button>`;
+  }
+
   function renderKeywordChips(keys, uiLang) {
     return `<div class="chip-grid">${keys
-      .map((key) => {
-        const st = getSingleKeywordState(key);
-        const cls = st === 'inc' ? 'state-inc' : st === 'exc' ? 'state-exc' : '';
-        const badge = st === 'inc' ? icon('check', 13) : st === 'exc' ? '<span class="chip-bang" aria-hidden="true">!</span>' : '';
-        return `<button type="button" class="filter-chip ${cls}" aria-pressed="${chipAriaPressed(st)}" data-action="kw" data-key="${key}">${badge}<span>${esc(
-          t(uiLang, `keywords.${key}`)
-        )}</span>${chipStateSr(st, uiLang)}</button>`;
-      })
+      .map((key) =>
+        renderStateChip(getSingleKeywordState(key), `data-action="kw" data-key="${key}"`, esc(t(uiLang, `keywords.${key}`)), uiLang)
+      )
       .join('')}</div>`;
+  }
+
+  /** On/off button for a filter that has its own opposite button. */
+  function renderSwitch(isOn, attrs, label) {
+    return `<button type="button" class="filter-chip ${isOn ? 'state-inc' : ''}" aria-pressed="${isOn ? 'true' : 'false'}" ${attrs}>${isOn ? icon('check', 13) : ''}<span>${esc(label)}</span></button>`;
   }
 
   function countTermsInCategory(catId) {
@@ -452,20 +494,6 @@ export function createBuilderView(ctx) {
     </section>`;
   }
 
-  function getAutocompleteMatches(q) {
-    const norm = normalizeText(q);
-    if (!norm) return [];
-    const results = [];
-    for (const { sp, en, de } of getSpeciesIndex(ctx.pokedex).entries) {
-      const idStr = String(sp.id);
-      if (idStr === norm || en.includes(norm) || de.includes(norm)) {
-        results.push(sp);
-        if (results.length >= 10) break;
-      }
-    }
-    return results;
-  }
-
   function renderFriendsMode(uiLang) {
     const fl = getRangeValues('friendlevel');
     const body = `
@@ -489,7 +517,6 @@ export function createBuilderView(ctx) {
     const cp = getRangeValues('cp');
     const hp = getRangeValues('hp');
     const buddy = getRangeValues('buddy');
-    const candykm = getRangeValues('candykm');
     const count = getRangeValues('count');
     const countCandy = getRangeValues('countcandy');
     const countCandyXl = getRangeValues('countcandyxl');
@@ -504,27 +531,18 @@ export function createBuilderView(ctx) {
 
     // 1. Species & Dex
     if (filterMatches(uiLang, 'species', ['pokemon', 'dex', 'pokedex', 'family', 'familia', 'familie'])) {
-      const acMatches = local.acOpen ? getAutocompleteMatches(local.speciesQuery) : [];
       const body = `
         <div>
           <label class="field-label" for="sp-input">${esc(t(uiLang, 'builder.species.searchLabel'))}</label>
           <div class="row-inline">
-            <div class="autocomplete-wrap">
-              <input id="sp-input" class="input" type="text" autocomplete="off" placeholder="${esc(
-                t(uiLang, 'builder.species.searchPlaceholder')
-              )}" value="${esc(local.speciesQuery)}" />
-              <div class="ac-list" id="ac-list" ${acMatches.length ? '' : 'hidden'}>
-                ${acMatches
-                  .map((sp) => {
-                    const display = uiLang === 'de' ? `${sp.de} (${sp.en})` : sp.en !== sp.de ? `${sp.en} · ${sp.de}` : sp.en;
-                    return `<button type="button" class="ac-item" data-action="pick-species" data-name="${esc(sp.en)}">
-                      <span>${esc(display)}</span>
-                      <span class="ac-meta">#${sp.id}</span>
-                    </button>`;
-                  })
-                  .join('')}
-              </div>
-            </div>
+            ${renderSpeciesPicker({
+              id: 'sp-input',
+              text: local.speciesQuery,
+              open: local.acOpen,
+              placeholder: t(uiLang, 'builder.species.searchPlaceholder'),
+              pokedex: ctx.pokedex,
+              uiLang,
+            })}
             <button type="button" class="btn btn-primary btn-sm" data-action="add-species">${icon('plus', 15)}<span>${esc(
               t(uiLang, 'builder.species.addSpecies')
             )}</span></button>
@@ -587,9 +605,11 @@ export function createBuilderView(ctx) {
         <div>
           <span class="field-label">${esc(t(uiLang, 'builder.ivs.presetsLabel'))}</span>
           <div class="chip-grid">
-            <button type="button" class="btn btn-sm" data-action="iv-preset" data-preset="pvp">${esc(t(uiLang, 'builder.ivs.pvpShortcut'))}</button>
-            <button type="button" class="btn btn-sm" data-action="iv-preset" data-preset="nundo">${esc(t(uiLang, 'builder.ivs.nundoShortcut'))}</button>
-            <button type="button" class="btn btn-sm" data-action="iv-preset" data-preset="hundo">${esc(t(uiLang, 'builder.ivs.hundoShortcut'))}</button>
+            ${['pvp', 'nundo', 'hundo']
+              .map((p) =>
+                renderSwitch(isIvPresetActive(p), `data-action="iv-preset" data-preset="${p}"`, t(uiLang, `builder.ivs.${p}Shortcut`))
+              )
+              .join('')}
           </div>
         </div>
       `;
@@ -632,7 +652,7 @@ export function createBuilderView(ctx) {
     }
 
     // 4. Types & Effectiveness
-    if (filterMatches(uiLang, 'types', ['tipo', 'type', 'typ', 'fire', 'fogo', 'feuer', 'water', 'agua', 'wasser', 'dragon', 'fraco', 'weak', 'forte', 'strong'])) {
+    if (filterMatches(uiLang, 'types', ['tipo', 'type', 'typ', 'fire', 'fogo', 'feuer', 'water', 'agua', 'wasser', 'dragon', 'fraco', 'weak', 'forte', 'strong', 'fuego', 'debil', 'fuerte'])) {
       const body = `
         <div class="row-inline" style="justify-content:space-between;">
           <div class="seg-pills">
@@ -674,9 +694,7 @@ export function createBuilderView(ctx) {
 
     // 6. Moves & Slots
     if (filterMatches(uiLang, 'moves', ['ataque', 'move', 'attacke', '@special', 'especial', 'spezial', 'clima', 'weather', 'wetter', 'aventura', 'adventure'])) {
-      const advState = getSingleKeywordState('adventureeffect');
-      const advCls = advState === 'inc' ? 'state-inc' : advState === 'exc' ? 'state-exc' : '';
-      const advBadge = advState === 'inc' ? icon('check', 13) : advState === 'exc' ? '<span class="chip-bang" aria-hidden="true">!</span>' : '';
+      const secondMove = getSingleState(isEmptySecondMove);
       const body = `
         <div>
           <span class="field-label">${esc(t(uiLang, 'builder.moves.slotLabel'))}</span>
@@ -691,7 +709,7 @@ export function createBuilderView(ctx) {
           <span class="field-label">${esc(t(uiLang, 'builder.moves.typeLabel'))}</span>
           <div class="chip-grid">
             ${TYPE_LIST.map((tk) => {
-              const st = getMoveTypeState(tk);
+              const st = getSingleState(isMoveType(tk));
               const cls = st === 'inc' ? 'state-inc' : st === 'exc' ? 'state-exc' : '';
               const badge = st === 'exc' ? '<span class="chip-bang" aria-hidden="true">!</span>' : '';
               return `<button type="button" class="filter-chip ${cls}" aria-pressed="${chipAriaPressed(st)}" data-action="add-move-type" data-type="${tk}">
@@ -713,11 +731,24 @@ export function createBuilderView(ctx) {
         <div>
           <span class="field-label">${esc(t(uiLang, 'builder.moves.flagsLabel'))}</span>
           <div class="chip-grid">
-            <button type="button" class="btn btn-sm" data-action="add-move-flag" data-flag="special">${esc(t(uiLang, 'builder.moves.special'))}</button>
-            <button type="button" class="btn btn-sm" data-action="add-move-flag" data-flag="weather">${esc(t(uiLang, 'builder.moves.weather'))}</button>
-            <button type="button" class="btn btn-sm" data-action="add-move-second" data-neg="1">${esc(t(uiLang, 'builder.moves.hasSecond'))}</button>
-            <button type="button" class="btn btn-sm" data-action="add-move-second" data-neg="0">${esc(t(uiLang, 'builder.moves.noSecond'))}</button>
-            <button type="button" class="filter-chip ${advCls}" aria-pressed="${chipAriaPressed(advState)}" data-action="kw" data-key="adventureeffect">${advBadge}<span>${esc(t(uiLang, 'builder.moves.adventureEffect'))}</span>${chipStateSr(advState, uiLang)}</button>
+            ${['special', 'weather']
+              .map((flag) =>
+                renderStateChip(
+                  getSingleState(isMoveFlag(flag)),
+                  `data-action="move-flag" data-flag="${flag}"`,
+                  esc(t(uiLang, `builder.moves.${flag}`)),
+                  uiLang
+                )
+              )
+              .join('')}
+            ${renderSwitch(secondMove === 'exc', 'data-action="second-move" data-neg="1"', t(uiLang, 'builder.moves.hasSecond'))}
+            ${renderSwitch(secondMove === 'inc', 'data-action="second-move" data-neg="0"', t(uiLang, 'builder.moves.noSecond'))}
+            ${renderStateChip(
+              getSingleKeywordState('adventureeffect'),
+              'data-action="kw" data-key="adventureeffect"',
+              esc(t(uiLang, 'builder.moves.adventureEffect')),
+              uiLang
+            )}
           </div>
         </div>
       `;
@@ -762,7 +793,11 @@ export function createBuilderView(ctx) {
                 <span class="range-dash">–</span>
                 <input class="input" style="width:66px;" type="number" min="1" max="3" id="${k}-max" value="${esc(val.max)}" placeholder="3" />
                 <button type="button" class="btn btn-sm" data-action="apply-range" data-range="${k}" data-min="${k}-min" data-max="${k}-max">${esc(t(uiLang, 'builder.apply'))}</button>
-                <button type="button" class="btn btn-sm" data-action="max-locked" data-range="${k}">${esc(t(uiLang, 'builder.maxMoves.lockedHint'))}</button>
+                ${renderSwitch(
+                  getSingleState((tm) => tm.kind === 'range' && tm.key === k) === 'exc',
+                  `data-action="max-locked" data-range="${k}"`,
+                  t(uiLang, 'builder.maxMoves.lockedHint')
+                )}
               </div>`
             )
             .join('')}
@@ -772,7 +807,7 @@ export function createBuilderView(ctx) {
     }
 
     // 8. Evolution & Mega
-    if (filterMatches(uiLang, 'evolution', ['evoluir', 'evolve', 'entwickeln', 'mega', 'item', 'fusion', 'fusao', 'troca'])) {
+    if (filterMatches(uiLang, 'evolution', ['evoluir', 'evolve', 'entwickeln', 'mega', 'item', 'fusion', 'fusao', 'troca', 'evolucionar', 'intercambio'])) {
       const body = `
         ${renderKeywordChips(EVOLUTION_KEYS, uiLang)}
         <div>
@@ -790,7 +825,7 @@ export function createBuilderView(ctx) {
     }
 
     // 9. Encounter / Origin
-    if (filterMatches(uiLang, 'encounter', ['reide', 'raid', 'egg', 'chocado', 'hatched', 'pesquisa', 'rocket', 'gbl', 'lbg', 'troca', 'wild', 'natureza', 'wildnis'])) {
+    if (filterMatches(uiLang, 'encounter', ['reide', 'raid', 'egg', 'chocado', 'hatched', 'pesquisa', 'rocket', 'gbl', 'lbg', 'lcg', 'troca', 'wild', 'natureza', 'wildnis', 'incursion', 'huevo', 'investigacion', 'intercambio', 'salvaje'])) {
       const body = `
         ${renderKeywordChips(ENCOUNTER_KEYS, uiLang)}
         <div>
@@ -815,7 +850,7 @@ export function createBuilderView(ctx) {
     }
 
     // 11. Buddy, Candy & Count
-    if (filterMatches(uiLang, 'buddy', ['buddy', 'companheiro', 'kumpel', 'doce', 'candy', 'bonbon', 'km', 'total', 'count', 'anzahl'])) {
+    if (filterMatches(uiLang, 'buddy', ['buddy', 'companheiro', 'kumpel', 'doce', 'candy', 'bonbon', 'km', 'total', 'count', 'anzahl', 'companero', 'caramelo', 'cantidad'])) {
       const body = `
         <div>
           <span class="field-label">${esc(t(uiLang, 'builder.buddy.buddyLevel'))}</span>
@@ -836,7 +871,6 @@ export function createBuilderView(ctx) {
               )
               .join('')}
           </div>
-          <input type="hidden" id="ckm-min" value="${esc(candykm.min)}" />
         </div>
         <div>
           <span class="field-label">${esc(t(uiLang, 'builder.buddy.countLabel'))}</span>
@@ -845,6 +879,9 @@ export function createBuilderView(ctx) {
             <span class="range-dash">–</span>
             <input class="input" type="number" min="1" id="cnt-max" value="${esc(count.max)}" placeholder="" />
             <button type="button" class="btn btn-sm" data-action="apply-range" data-range="count" data-min="cnt-min" data-max="cnt-max">${esc(t(uiLang, 'builder.apply'))}</button>
+          </div>
+          <div class="chip-grid" style="margin-top:6px;">
+            <button type="button" class="btn btn-sm" data-action="range-preset" data-range="count" data-min="2" data-max="">${esc(t(uiLang, 'builder.buddy.countDuplicates'))}</button>
           </div>
           <p class="field-hint">${esc(t(uiLang, 'builder.buddy.countHint'))}</p>
         </div>
@@ -869,7 +906,7 @@ export function createBuilderView(ctx) {
     }
 
     // 12. Age, Year & Distance
-    if (filterMatches(uiLang, 'dateDist', ['idade', 'age', 'alter', 'ano', 'year', 'jahr', 'distancia', 'distance', 'entfernung', 'km', '2016'])) {
+    if (filterMatches(uiLang, 'dateDist', ['idade', 'age', 'alter', 'ano', 'year', 'jahr', 'distancia', 'distance', 'entfernung', 'km', '2016', 'edad'])) {
       const body = `
         <div>
           <span class="field-label">${esc(t(uiLang, 'builder.dateDist.ageLabel'))}</span>
@@ -915,7 +952,7 @@ export function createBuilderView(ctx) {
     }
 
     // 13. Size & Gender
-    if (filterMatches(uiLang, 'sizeGender', ['xxs', 'xs', 'xl', 'xxl', 'macho', 'femea', 'male', 'female', 'genero', 'gender', 'tamanho'])) {
+    if (filterMatches(uiLang, 'sizeGender', ['xxs', 'xs', 'xl', 'xxl', 'macho', 'femea', 'male', 'female', 'genero', 'gender', 'tamanho', 'hembra', 'tamano', 'geschlecht', 'grosse'])) {
       const body = `
         <div>
           <span class="field-label">XXS / XS / XL / XXL</span>
@@ -945,8 +982,8 @@ export function createBuilderView(ctx) {
           </label>
         </div>
         <div class="chip-grid">
-          <button type="button" class="btn btn-sm" data-action="add-any-tag" data-neg="0">${esc(t(uiLang, 'builder.tags.anyTag'))}</button>
-          <button type="button" class="btn btn-sm" data-action="add-any-tag" data-neg="1">${esc(t(uiLang, 'builder.tags.untagged'))}</button>
+          ${renderSwitch(getSingleState(isAnyTag) === 'inc', 'data-action="any-tag" data-neg="0"', t(uiLang, 'builder.tags.anyTag'))}
+          ${renderSwitch(getSingleState(isAnyTag) === 'exc', 'data-action="any-tag" data-neg="1"', t(uiLang, 'builder.tags.untagged'))}
         </div>
       `;
       cats.push({ id: 'tags', html: renderCategoryCard('tags', uiLang, body) });
@@ -1022,38 +1059,17 @@ export function createBuilderView(ctx) {
       });
     }
 
-    // Species autocomplete input
-    const spInput = container.querySelector('#sp-input');
-    if (spInput) {
-      spInput.addEventListener('input', (e) => {
-        local.speciesQuery = e.target.value;
-        local.acOpen = local.speciesQuery.trim().length > 0;
-        const acList = container.querySelector('#ac-list');
-        if (acList) {
-          const matches = getAutocompleteMatches(local.speciesQuery);
-          if (matches.length) {
-            acList.hidden = false;
-            acList.innerHTML = matches
-              .map((sp) => {
-                const display = uiLang === 'de' ? `${sp.de} (${sp.en})` : sp.en !== sp.de ? `${sp.en} · ${sp.de}` : sp.en;
-                return `<button type="button" class="ac-item" data-action="pick-species" data-name="${esc(sp.en)}">
-                  <span>${esc(display)}</span><span class="ac-meta">#${sp.id}</span>
-                </button>`;
-              })
-              .join('');
-          } else {
-            acList.hidden = true;
-          }
-        }
-      });
-      spInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          const val = spInput.value.trim();
-          if (val) addSpeciesTerm(val, local.speciesFamily, local.speciesExclude);
-        }
-      });
-    }
+    bindSpeciesPicker(container, {
+      id: 'sp-input',
+      pokedex: ctx.pokedex,
+      uiLang,
+      onInput(text) {
+        local.speciesQuery = text;
+        local.acOpen = text.trim().length > 0;
+      },
+      onPick: (sp) => addSpeciesTerm(sp.en),
+      onEnter: addSpeciesTerm,
+    });
 
     const spFam = container.querySelector('#sp-fam');
     if (spFam) spFam.addEventListener('change', (e) => (local.speciesFamily = e.target.checked));
@@ -1077,7 +1093,7 @@ export function createBuilderView(ctx) {
           const target = container.querySelector(`#cat-${cid}`);
           if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
         } else if (act === 'kw') {
-          toggleKeyword(el.dataset.key);
+          cycleSingle(isKeyword(el.dataset.key), { kind: 'keyword', key: el.dataset.key });
         } else if (act === 'star') {
           toggleStar(el.dataset.star);
         } else if (act === 'region') {
@@ -1094,79 +1110,34 @@ export function createBuilderView(ctx) {
           local.moveSlot = el.dataset.val;
           render(container);
         } else if (act === 'add-move-type') {
-          toggleMoveType(el.dataset.type);
-        } else if (act === 'add-move-flag') {
-          ctx.pushUndo();
-          ctx.query.clauses.push({
-            terms: [{ kind: 'move', slot: local.moveSlot, moveFlag: el.dataset.flag, value: el.dataset.flag }],
-          });
-          ctx.onQueryChange();
-        } else if (act === 'add-move-second') {
-          ctx.pushUndo();
-          ctx.query.clauses.push({
-            terms: [{ kind: 'move', slot: '', value: '3move', negated: el.dataset.neg === '1' }],
-          });
-          ctx.onQueryChange();
+          const moveType = el.dataset.type;
+          cycleSingle(isMoveType(moveType), { kind: 'move', slot: local.moveSlot, moveType, value: moveType });
+        } else if (act === 'move-flag') {
+          const moveFlag = el.dataset.flag;
+          cycleSingle(isMoveFlag(moveFlag), { kind: 'move', slot: local.moveSlot, moveFlag, value: moveFlag });
+        } else if (act === 'second-move') {
+          switchSingle(isEmptySecondMove, { kind: 'move', slot: '3', value: 'move', negated: el.dataset.neg === '1' });
         } else if (act === 'add-move-custom') {
-          const inp = container.querySelector('#move-custom');
-          const val = inp ? inp.value.trim() : '';
+          const val = container.querySelector('#move-custom').value.trim();
           if (!val) return;
-          ctx.pushUndo();
           delete local.drafts['move-custom'];
-          ctx.query.clauses.push({
-            terms: [{ kind: 'move', slot: local.moveSlot, value: val, negated: el.dataset.neg === '1' }],
-          });
-          ctx.onQueryChange();
-        } else if (act === 'pick-species') {
-          addSpeciesTerm(el.dataset.name, local.speciesFamily, local.speciesExclude);
+          addOnce({ kind: 'move', slot: local.moveSlot, value: val, negated: el.dataset.neg === '1' });
         } else if (act === 'add-species') {
-          const inp = container.querySelector('#sp-input');
-          const val = inp ? inp.value.trim() : '';
-          if (!val) return;
-          addSpeciesTerm(val, local.speciesFamily, local.speciesExclude);
+          const val = container.querySelector('#sp-input').value.trim();
+          if (val) addSpeciesTerm(val);
         } else if (act === 'add-dex-range') {
-          const minV = container.querySelector('#dex-min')?.value;
-          const maxV = container.querySelector('#dex-max')?.value;
-          if (!minV && !maxV) return;
-          ctx.pushUndo();
+          const ends = ['#dex-min', '#dex-max'].map((sel) => Math.trunc(Number(container.querySelector(sel).value)));
+          let [min, max] = ends.map((n) => (n > 0 ? n : null));
+          if (min === null && max === null) return;
+          if (min !== null && max !== null && min > max) [min, max] = [max, min];
           delete local.drafts['dex-min'];
           delete local.drafts['dex-max'];
-          const ids = [];
-          const lo = minV ? Number(minV) : null;
-          const hi = maxV ? Number(maxV) : null;
-          if (lo && hi) {
-            for (let i = Math.min(lo, hi); i <= Math.max(lo, hi); i++) ids.push(i);
-            const ranges = compressDexIds(ids);
-            ctx.query.clauses.push({
-              terms: ranges.map((r) => ({ kind: 'dex', min: r.min, max: r.max })),
-            });
-          } else {
-            ctx.query.clauses.push({
-              terms: [{ kind: 'dex', min: lo, max: hi }],
-            });
-          }
+          addToSpeciesGroup({ kind: 'dex', min, max, negated: false });
           ctx.onQueryChange();
         } else if (act === 'iv') {
           toggleIvValue(el.dataset.stat, Number(el.dataset.val));
         } else if (act === 'iv-preset') {
-          ctx.pushUndo();
-          const p = el.dataset.preset;
-          if (p === 'pvp') {
-            ctx.query.clauses.push(
-              { terms: [{ kind: 'iv', key: 'attack', min: 0, max: 1 }] },
-              { terms: [{ kind: 'iv', key: 'defense', min: 3, max: 4 }] },
-              { terms: [{ kind: 'iv', key: 'ivhp', min: 3, max: 4 }] }
-            );
-          } else if (p === 'nundo') {
-            ctx.query.clauses.push(
-              { terms: [{ kind: 'iv', key: 'attack', min: 0, max: 0 }] },
-              { terms: [{ kind: 'iv', key: 'defense', min: 0, max: 0 }] },
-              { terms: [{ kind: 'iv', key: 'ivhp', min: 0, max: 0 }] }
-            );
-          } else if (p === 'hundo') {
-            ctx.query.clauses.push({ terms: [{ kind: 'star', value: '4*' }] });
-          }
-          ctx.onQueryChange();
+          toggleIvPreset(el.dataset.preset);
         } else if (act === 'apply-range') {
           const { range, min: minId, max: maxId } = el.dataset;
           const minVal = minId ? (local.drafts[minId] ?? container.querySelector(`#${minId}`)?.value ?? '') : '';
@@ -1180,7 +1151,7 @@ export function createBuilderView(ctx) {
           const km = Number(el.dataset.km);
           upsertRangeClause('candykm', km, km, false);
         } else if (act === 'max-locked') {
-          upsertRangeClause(el.dataset.range, 1, 3, true);
+          toggleMaxLocked(el.dataset.range);
         } else if (act === 'wild-macro') {
           ctx.pushUndo();
           for (const k of WILD_EXCLUSIONS) {
@@ -1190,29 +1161,14 @@ export function createBuilderView(ctx) {
           }
           ctx.onQueryChange();
         } else if (act === 'add-tag') {
-          const inp = container.querySelector('#tag-input');
-          const val = inp ? inp.value.trim() : '';
+          const val = container.querySelector('#tag-input').value.trim();
           if (!val) return;
-          ctx.pushUndo();
           delete local.drafts['tag-input'];
-          ctx.query.clauses.push({
-            terms: [{ kind: 'tag', value: val, noHash: !local.tagWithHash, negated: el.dataset.neg === '1' }],
-          });
-          ctx.onQueryChange();
-        } else if (act === 'add-any-tag') {
-          ctx.pushUndo();
-          ctx.query.clauses.push({
-            terms: [{ kind: 'tag', value: '', noHash: false, negated: el.dataset.neg === '1' }],
-          });
-          ctx.onQueryChange();
+          addOnce({ kind: 'tag', value: val, noHash: !local.tagWithHash, negated: el.dataset.neg === '1' });
+        } else if (act === 'any-tag') {
+          switchSingle(isAnyTag, { kind: 'tag', value: '', noHash: false, negated: el.dataset.neg === '1' });
         }
       });
-    });
-
-    // Delegate autocomplete clicks dynamically
-    container.querySelector('#ac-list')?.addEventListener('click', (e) => {
-      const item = e.target.closest('[data-action="pick-species"]');
-      if (item) addSpeciesTerm(item.dataset.name, local.speciesFamily, local.speciesExclude);
     });
   }
 
