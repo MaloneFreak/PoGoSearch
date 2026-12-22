@@ -2,6 +2,7 @@ import { t } from '../data/i18n.js';
 import { esc } from './common.js';
 import { openDialog } from './dialog.js';
 import { icon } from './icons.js';
+import { collectInstallReport, repairInstall } from './installCheck.js';
 
 /** What the browser tells about the device, to pick the right install steps. */
 export function detectPlatform({ userAgent = '', platform = '', maxTouchPoints = 0 } = {}) {
@@ -21,15 +22,17 @@ export function detectPlatform({ userAgent = '', platform = '', maxTouchPoints =
  * Install button, banner and instructions. Chrome only offers its own install prompt after some
  * use of the page, and iOS never does, so phones always get the button and fall back to steps.
  */
-export function createInstaller({ prefs, savePrefs, toast, onChange }) {
+export function createInstaller({ prefs, savePrefs, toast, copyText, onChange }) {
   const device = detectPlatform(navigator);
   const standaloneQuery = window.matchMedia('(display-mode: standalone)');
   let nativePrompt = null;
   let installed = false;
+  let promptOffered = false;
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     nativePrompt = e;
+    promptOffered = true;
     onChange();
   });
   window.addEventListener('appinstalled', () => {
@@ -86,14 +89,43 @@ export function createInstaller({ prefs, savePrefs, toast, onChange }) {
             : `<div class="install-help">
                 <strong>${esc(t(ui, 'install.failTitle'))}</strong>
                 <p>${esc(t(ui, 'install.failText'))}</p>
+                <div class="install-help-actions">
+                  <button type="button" class="btn btn-sm" data-repair>${esc(t(ui, 'install.repair'))}</button>
+                  <button type="button" class="btn btn-sm" data-report>${esc(t(ui, 'install.report'))}</button>
+                </div>
+                <pre class="install-report" tabindex="0" hidden></pre>
               </div>`
         }
         <div class="app-dialog-actions">
-          ${device.ios ? '' : `<button type="button" class="btn" data-reload>${esc(t(ui, 'install.reload'))}</button>`}
           <button type="button" class="btn btn-primary" data-close>${esc(t(ui, 'install.gotIt'))}</button>
         </div>`,
     });
-    dialog.querySelector('[data-reload]')?.addEventListener('click', () => window.location.reload());
+    dialog.querySelector('[data-repair]')?.addEventListener('click', (e) => repair(e.currentTarget));
+    dialog.querySelector('[data-report]')?.addEventListener('click', (e) => showReport(e.currentTarget));
+  }
+
+  async function repair(button) {
+    button.disabled = true;
+    try {
+      await repairInstall();
+      window.location.reload();
+    } catch {
+      button.disabled = false;
+      toast(t(prefs.uiLang, 'install.repairError'));
+    }
+  }
+
+  async function showReport(button) {
+    const output = button.closest('.install-help').querySelector('.install-report');
+    if (output.hidden) {
+      button.disabled = true;
+      output.textContent = await collectInstallReport({ promptOffered });
+      output.hidden = false;
+      button.disabled = false;
+    }
+    // The browser may refuse a copy that comes long after the tap. The text stays on screen, and
+    // another tap copies it right away.
+    copyText(output.textContent, 'install.reportCopied');
   }
 
   async function start() {

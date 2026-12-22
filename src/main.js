@@ -193,7 +193,7 @@ const csvView = createCsvView(ctx);
 const presetsView = createPresetsView(ctx);
 const raidView = createRaidView(ctx);
 const savedView = createSavedView(ctx);
-const installer = createInstaller({ prefs, savePrefs, toast: showToast, onChange: renderSoon });
+const installer = createInstaller({ prefs, savePrefs, toast: showToast, copyText, onChange: renderSoon });
 
 function renderHighlighted(str) {
   if (!str) {

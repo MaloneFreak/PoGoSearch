@@ -1515,6 +1515,24 @@ button {
   color: var(--text-secondary);
 }
 
+.install-help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.install-report {
+  max-height: 180px;
+  margin: 10px 0 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- Trade wish list ---------- */
 .wish-card {
   border: 1.5px solid var(--accent);

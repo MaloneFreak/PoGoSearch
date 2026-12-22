@@ -61,6 +61,8 @@ The app also has a light and a dark theme.
 - Android (Chrome): tap the install button in the header, or open the `⋮` menu and choose Install app or Add to Home screen.
 - iPhone and iPad (Safari): tap Share, then Add to Home Screen.
 
+If Android says the app cannot be installed, tap the install button in the header and choose Fix and reload. It downloads the install files again and keeps your saved searches. If it still fails, Copy report collects what the browser received, ready to paste into an issue.
+
 ## Custom icons
 
 Replace these files and keep the same names. GitHub Pages publishes the new icons after the next push to `main`.
