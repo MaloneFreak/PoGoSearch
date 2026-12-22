@@ -2,7 +2,7 @@ import { t } from '../data/i18n.js';
 import { esc } from './common.js';
 import { openDialog } from './dialog.js';
 import { icon } from './icons.js';
-import { collectInstallReport, repairInstall } from './installCheck.js';
+import { collectInstallReport, hasManifestLink, repairInstall, restoreManifestLink } from './installCheck.js';
 
 /** What the browser tells about the device, to pick the right install steps. */
 export function detectPlatform({ userAgent = '', platform = '', maxTouchPoints = 0 } = {}) {
@@ -28,11 +28,13 @@ export function createInstaller({ prefs, savePrefs, toast, copyText, onChange })
   let nativePrompt = null;
   let installed = false;
   let promptOffered = false;
+  const linkRemoved = !hasManifestLink(); // by an ad blocker, before the page got here
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     nativePrompt = e;
     promptOffered = true;
+    document.querySelector('#install-dialog [data-install]')?.removeAttribute('hidden');
     onChange();
   });
   window.addEventListener('appinstalled', () => {
@@ -75,6 +77,7 @@ export function createInstaller({ prefs, savePrefs, toast, copyText, onChange })
   function openInstructions() {
     const ui = prefs.uiLang;
     const os = device.ios ? 'ios' : 'android';
+    const blocked = linkRemoved && device.android;
     const steps = [1, 2, 3].map((n) => `<li>${esc(t(ui, `install.${os}${n}`))}</li>`).join('');
     const dialog = openDialog({
       id: 'install-dialog',
@@ -82,23 +85,36 @@ export function createInstaller({ prefs, savePrefs, toast, copyText, onChange })
       uiLang: ui,
       body: `
         ${device.inApp ? `<div class="warn-banner">${icon('warning', 15)}<span>${esc(t(ui, 'install.inApp'))}</span></div>` : ''}
+        ${
+          blocked
+            ? `<div class="install-help">
+                <strong>${esc(t(ui, 'install.blockedTitle'))}</strong>
+                <p>${esc(t(ui, 'install.blockedText'))}</p>
+              </div>`
+            : ''
+        }
         <ol class="install-steps">${steps}</ol>
         ${
           device.ios
             ? ''
             : `<div class="install-help">
                 <strong>${esc(t(ui, 'install.failTitle'))}</strong>
-                <p>${esc(t(ui, 'install.failText'))}</p>
+                <p>${esc(t(ui, blocked ? 'install.blockedFailText' : 'install.failText'))}</p>
                 <div class="install-help-actions">
-                  <button type="button" class="btn btn-sm" data-repair>${esc(t(ui, 'install.repair'))}</button>
+                  ${blocked ? '' : `<button type="button" class="btn btn-sm" data-repair>${esc(t(ui, 'install.repair'))}</button>`}
                   <button type="button" class="btn btn-sm" data-report>${esc(t(ui, 'install.report'))}</button>
                 </div>
                 <pre class="install-report" tabindex="0" hidden></pre>
               </div>`
         }
         <div class="app-dialog-actions">
-          <button type="button" class="btn btn-primary" data-close>${esc(t(ui, 'install.gotIt'))}</button>
+          <button type="button" class="btn" data-close>${esc(t(ui, 'install.gotIt'))}</button>
+          <button type="button" class="btn btn-primary" data-install hidden>${esc(t(ui, 'installApp'))}</button>
         </div>`,
+    });
+    dialog.querySelector('[data-install]').addEventListener('click', () => {
+      dialog.close();
+      start();
     });
     dialog.querySelector('[data-repair]')?.addEventListener('click', (e) => repair(e.currentTarget));
     dialog.querySelector('[data-report]')?.addEventListener('click', (e) => showReport(e.currentTarget));
@@ -119,7 +135,7 @@ export function createInstaller({ prefs, savePrefs, toast, copyText, onChange })
     const output = button.closest('.install-help').querySelector('.install-report');
     if (output.hidden) {
       button.disabled = true;
-      output.textContent = await collectInstallReport({ promptOffered });
+      output.textContent = await collectInstallReport({ promptOffered, linkRemoved });
       output.hidden = false;
       button.disabled = false;
     }
@@ -130,6 +146,7 @@ export function createInstaller({ prefs, savePrefs, toast, copyText, onChange })
 
   async function start() {
     if (!nativePrompt) {
+      restoreManifestLink(); // Chrome checks the page again and may offer its prompt after this
       openInstructions();
       return;
     }

@@ -61,7 +61,7 @@ The app also has a light and a dark theme.
 - Android (Chrome): tap the install button in the header, or open the `⋮` menu and choose Install app or Add to Home screen.
 - iPhone and iPad (Safari): tap Share, then Add to Home Screen.
 
-If Android says the app cannot be installed, tap the install button in the header and choose Fix and reload. It downloads the install files again and keeps your saved searches. If it still fails, Copy report collects what the browser received, ready to paste into an issue.
+If Android says the app cannot be installed, tap the install button in the header and choose Fix and reload. It downloads the install files again and keeps your saved searches. Ad blockers can also cause this: the AdGuard filter against mobile app banners removes the manifest link from the page. The app puts it back when you tap the install button, so start from there instead of the browser menu. If it still fails, Copy report collects what the browser received, ready to paste into an issue.
 
 ## Custom icons
 

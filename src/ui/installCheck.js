@@ -5,6 +5,23 @@ function getManifestUrl() {
   return document.querySelector('link[rel="manifest"]')?.href ?? '';
 }
 
+export function hasManifestLink() {
+  return getManifestUrl() !== '';
+}
+
+/**
+ * Puts back the manifest link when something took it out of the page. The AdGuard filter against
+ * mobile app banners does that on almost every site, and Chrome then says that the app cannot be
+ * installed. Call it only when the person asks to install, which is what that filter is about.
+ */
+export function restoreManifestLink() {
+  if (hasManifestLink()) return;
+  const link = document.createElement('link');
+  link.rel = 'manifest';
+  link.href = __MANIFEST_HREF__; // set at build time by scripts/manifestVersionPlugin.mjs
+  document.head.append(link);
+}
+
 /** An address nothing has cached yet, so the answer can only come from the server. */
 function uncached(url) {
   const fresh = new URL(url);
@@ -71,13 +88,14 @@ async function describeServiceWorker() {
 }
 
 /** Text report of everything Chrome needs to install the app. Has no data from the user's searches. */
-export async function collectInstallReport({ promptOffered }) {
+export async function collectInstallReport({ promptOffered, linkRemoved }) {
   const url = getManifestUrl();
   let icons = [];
   const lines = await Promise.all([
     line('Browser', describeBrowser),
     line('Page', () => window.location.origin + window.location.pathname),
     line('Install offered by the browser', () => (promptOffered ? 'yes' : 'no')),
+    line('Manifest link removed from the page', () => (linkRemoved ? 'yes, put back by the app' : 'no')),
     line('Online', () => navigator.onLine),
     line('Service worker', describeServiceWorker),
     line('Caches', async () => (await caches.keys()).join(', ') || 'none'),
