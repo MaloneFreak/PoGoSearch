@@ -2,7 +2,7 @@ import { t } from '../data/i18n.js';
 import { LANG_LABELS } from '../data/keywords.js';
 import { getSpeciesIndex, getSpeciesName } from '../core/queryEngine.js';
 import { findCpDigits, findNicknameIvs, readAppraisalBars, readPokemonScreen, splitNicknameIvs } from '../core/appraisalReader.js';
-import { cleanReadName, detectGameLang, findKnown, joinScreenshots, matchNameStart, readStorageScreenshot } from '../core/screenshotReader.js';
+import { cleanReadName, detectGameLang, findKnown, joinScreenshots, matchNameStart, matchReadName, readStorageScreenshot } from '../core/screenshotReader.js';
 import { MAX_CP, cleanTyped, findTypedSpecies, hasIvs, parseIvs } from '../core/typedPokemon.js';
 import { esc } from './common.js';
 import { icon } from './icons.js';
@@ -30,9 +30,15 @@ async function readNickname(reader, image, item, pokedex) {
   const circles = item.nameBox && findNicknameIvs(image, item.nameBox, item.box);
   if (!circles) return {};
   const { y0, y1 } = item.nameBox;
-  const name = await reader.readDarkLine(image, { x0: item.box.x0, x1: circles.x0, y0, y1 });
+  let name = await reader.readDarkLine(image, { x0: item.box.x0, x1: circles.x0, y0, y1 });
+  let species = matchNameStart(name, pokedex);
+  if (!species) {
+    // Some put the IVs first, to sort by them. The name is whole there more often.
+    const nameAfter = await reader.readDarkLine(image, { x0: circles.x1 + 1, x1: item.box.x1, y0, y1 });
+    species = matchNameStart(nameAfter, pokedex) ?? matchReadName(nameAfter, pokedex);
+    if (species) name = nameAfter;
+  }
   const { text, confidence } = await reader.readNumbers(circles.digits.flat(), image.width);
-  const species = matchNameStart(name, pokedex);
   const ivs = confidence >= 60 ? splitNicknameIvs(text, circles.digits) : null;
   return {
     dex: species?.id ?? null,

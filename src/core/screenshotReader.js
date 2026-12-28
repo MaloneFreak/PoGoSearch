@@ -89,6 +89,9 @@ export function matchReadName(text, pokedex) {
   const plain = getPlainNames(pokedex);
   const query = lettersOf(text);
   if (plain.has(query)) return plain.get(query);
+  // Some put the IV percentage first, to sort by it: "100Glurak".
+  const afterNumber = plain.get(query.replace(/^\d+/, ''));
+  if (afterNumber) return afterNumber;
   const cut = NAME_WITH_IVS.exec(trimSigns(text));
   if (cut && [...plain.keys()].some((name) => name.startsWith(lettersOf(cut[1])))) return matchNameStart(cut[1], pokedex);
   for (const word of text.split(/\s+/)) {

@@ -107,6 +107,7 @@ describe('IVs in the nickname', () => {
   it('finds the digits of the three circles', () => {
     const found = findNicknameIvs(drawCircles([2, 1, 2]), name, area);
     expect(found.x0).toBe(150);
+    expect(found.x1).toBe(275);
     expect(found.digits.map((digits) => digits.length)).toEqual([2, 1, 2]);
   });
 
