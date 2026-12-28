@@ -25,6 +25,8 @@ The builder has 14 filter categories, plus a separate mode for the friend list:
 
 Filter chips have three states. The first tap includes the filter, the second excludes it with `!`, and the third removes it.
 
+The search you are building is kept in the browser, so it is still there if your phone closes the page while you are in the game.
+
 ### CSV import
 
 You can import a Pokédex or collection export and generate searches from it. The file is processed in your browser and stays on your device.
@@ -91,7 +93,8 @@ The only runtime dependency is [uqr](https://github.com/unjs/uqr), which draws t
 - `src/core`: query engine (builds, parses and translates strings), CSV parser, share links, raid counters and local storage
 - `src/data`: search keywords per language, interface text, presets, type chart and the Pokédex
 - `src/ui`: the five screens (builder, CSV import, raid counters, presets, saved searches), dialogs and the install guide
-- `scripts/serviceWorkerPlugin.mjs`: writes `dist/sw.js` at build time, with the files needed offline and a cache version that changes when they do. The manifest and the icons stay out of the cache, because the browser needs them fresh to install the app
+- `src/recovery.js`: the screen shown when the app cannot start or part of it breaks. `scripts/recoveryPlugin.mjs` puts it inside `index.html`, so it works even when the app's script does not load
+- `scripts/serviceWorkerPlugin.mjs`: writes `dist/sw.js` at build time, with the files needed offline and a cache version that changes when they do. The manifest and the icons stay out of the cache, because the browser needs them fresh to install the app. The page comes from the network, or from the cache when there is no answer in 2 seconds
 
 Every push to `main` runs the tests, builds the app and deploys it to GitHub Pages.
 

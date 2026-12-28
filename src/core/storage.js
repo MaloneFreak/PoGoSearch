@@ -1,9 +1,13 @@
 import { SUPPORTED_LANGS, UI_LANGS } from '../data/keywords.js';
 import { sanitizeState } from './queryEngine.js';
 
-const PREFS_KEY = 'pogosearch_prefs_v1';
+export const PREFS_KEY = 'pogosearch_prefs_v1';
 const SAVED_KEY = 'pogosearch_saved_v1';
 const CSV_KEY = 'pogosearch_csv_v1';
+const DRAFT_KEY = 'pogosearch_draft_v1';
+
+/** What the recovery screen clears when the app keeps breaking. Never the saved searches. */
+export const RESET_KEYS = [DRAFT_KEY, CSV_KEY];
 
 function browserLocales(languages) {
   if (Array.isArray(languages)) return languages;
@@ -35,9 +39,10 @@ export function gameLangFor(uiLang, languages = null) {
   return spanish && !/^es([-_]es)?$/i.test(spanish.trim()) ? 'es419' : 'es';
 }
 
-function safeRead(key, fallback) {
+// The storage comes from a function because just touching it throws when the browser blocks it.
+function safeRead(key, fallback, getStorage = () => localStorage) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = getStorage().getItem(key);
     if (!raw) return fallback;
     return JSON.parse(raw);
   } catch {
@@ -45,9 +50,9 @@ function safeRead(key, fallback) {
   }
 }
 
-function safeWrite(key, value) {
+function safeWrite(key, value, getStorage = () => localStorage) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    getStorage().setItem(key, JSON.stringify(value));
     return true;
   } catch {
     return false;
@@ -85,6 +90,21 @@ export function loadSavedQueries() {
 
 export function saveSavedQueries(list) {
   return safeWrite(SAVED_KEY, list);
+}
+
+/**
+ * The search that was being built when the page closed, or null. Each tab keeps its own copy, so a
+ * link opened in another tab does not replace it. A new tab or the installed app gets the last one.
+ */
+export function loadDraft() {
+  return (
+    sanitizeState(safeRead(DRAFT_KEY, null, () => sessionStorage)) ?? sanitizeState(safeRead(DRAFT_KEY, null))
+  );
+}
+
+export function saveDraft(state) {
+  safeWrite(DRAFT_KEY, state, () => sessionStorage);
+  safeWrite(DRAFT_KEY, state);
 }
 
 export function loadStoredCsv() {

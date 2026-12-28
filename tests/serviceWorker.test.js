@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isPrecached, renderServiceWorker } from '../scripts/serviceWorkerPlugin.mjs';
 
 const template = readFileSync(new URL('../src/sw.js', import.meta.url), 'utf8');
@@ -39,6 +39,7 @@ describe('service worker build', () => {
 
 describe('service worker at runtime', () => {
   const ORIGIN = 'https://example.com/app/';
+  afterEach(() => vi.useRealTimers());
 
   // Runs the built worker against fake browser APIs and returns its event handlers.
   function startWorker({ cached = {}, network = async () => 'network', cacheFails = false } = {}) {
@@ -114,5 +115,27 @@ describe('service worker at runtime', () => {
     const cached = { [`${ORIGIN}index.html`]: 'cached page' };
     expect(await startWorker({ cached, network }).request('./', 'navigate')).toBe('cached page');
     expect(await startWorker({ network }).request('./', 'navigate')).toBe('network error');
+  });
+
+  it('opens the page from the network when it answers in time', async () => {
+    const cached = { [`${ORIGIN}index.html`]: 'cached page' };
+    expect(await startWorker({ cached }).request('./', 'navigate')).toBe('network');
+  });
+
+  it('opens the cached page when the signal is weak or the server fails', async () => {
+    const cached = { [`${ORIGIN}index.html`]: 'cached page' };
+    vi.useFakeTimers();
+    const slow = startWorker({ cached, network: () => new Promise(() => {}) }).request('./', 'navigate');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await slow).toBe('cached page');
+    expect(await startWorker({ cached, network: async () => ({ status: 503 }) }).request('./', 'navigate')).toBe('cached page');
+  });
+
+  it('keeps waiting for a slow network when there is no cached page', async () => {
+    vi.useFakeTimers();
+    const network = () => new Promise((resolve) => setTimeout(resolve, 9000, 'late page'));
+    const page = startWorker({ network }).request('./', 'navigate');
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(await page).toBe('late page');
   });
 });

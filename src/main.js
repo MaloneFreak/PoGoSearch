@@ -12,7 +12,7 @@ import {
   tokenizeForHighlight,
 } from './core/queryEngine.js';
 import { decodeShareHash } from './core/shareCodec.js';
-import { gameLangFor, hasStoredPrefs, loadPrefs, savePrefs } from './core/storage.js';
+import { gameLangFor, hasStoredPrefs, loadDraft, loadPrefs, saveDraft, savePrefs } from './core/storage.js';
 import { esc, warningText } from './ui/common.js';
 import { openDialog } from './ui/dialog.js';
 import { icon } from './ui/icons.js';
@@ -32,10 +32,15 @@ const TABS = [
   ['saved', 'saved'],
 ];
 
+const SHARE_HASH = /^#[sq]=/;
+
 const root = document.getElementById('app');
 const prefs = loadPrefs();
 let activeTab = 'builder';
-let query = createEmptyState('storage');
+let query = loadDraft() ?? createEmptyState('storage');
+let storedDraft = ''; // last draft written, as JSON
+let linkedDraft = ''; // draft that matches the link in the address bar, as JSON
+let healthy = false; // false while the page does not reflect the current query
 let undoStack = [];
 let rawDraft = null; // text being typed in the console, null when not editing
 let focusRawInput = false;
@@ -90,6 +95,10 @@ async function copyText(str, message = 'console.copied') {
   showToast(t(prefs.uiLang, message));
 }
 
+function toText(state) {
+  return serializeQuery(state, prefs.searchLang, pokedexData);
+}
+
 function pushUndo() {
   undoStack.push(JSON.parse(JSON.stringify(query)));
   if (undoStack.length > 25) undoStack.shift();
@@ -113,16 +122,29 @@ function startRawEdit() {
   render();
 }
 
+// Keeps the search for the next visit: phones often close the page while the game is open.
+function persistDraft(state = query) {
+  const draft = JSON.stringify(state);
+  if (draft === storedDraft) return;
+  storedDraft = draft;
+  saveDraft(state);
+  // A reload would open the link again and lose what changed since.
+  if (SHARE_HASH.test(window.location.hash) && draft !== linkedDraft) {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+}
+
 // Loads the search of a share link (or QR code), if the address has one.
 function openLinkedSearch() {
-  if (!/^#[sq]=/.test(window.location.hash)) return;
+  if (!SHARE_HASH.test(window.location.hash)) return;
   const linked = decodeShareHash(window.location.hash, pokedexData);
   if (!linked) {
     showToast(t(prefs.uiLang, 'console.badLink'));
     return;
   }
-  if (query.clauses.length) pushUndo();
+  if (query.clauses.length && toText(query) !== toText(linked.state)) pushUndo();
   query = linked.state;
+  linkedDraft = JSON.stringify(query);
   rawDraft = null;
   activeTab = 'builder';
   if (SUPPORTED_LANGS.includes(linked.lang) && !hasStoredPrefs()) prefs.searchLang = linked.lang;
@@ -387,7 +409,25 @@ function renderMobileNav() {
   </nav>`;
 }
 
+// An error in one part of the app must not leave the person with a blank or dead page.
+function reportCrash(container, err) {
+  console.error(err);
+  healthy = false;
+  window.showRecovery(container, err); // from src/recovery.js
+}
+
 function render() {
+  try {
+    healthy = true;
+    renderPage();
+    if (healthy) persistDraft();
+  } catch (err) {
+    rendering = false;
+    reportCrash(root, err);
+  }
+}
+
+function renderPage() {
   renderQueued = false;
   applyThemeAndLang();
   const ui = prefs.uiLang;
@@ -421,11 +461,15 @@ function render() {
   rendering = false;
 
   const host = root.querySelector('#view-host');
-  if (activeTab === 'builder') builderView.render(host);
-  else if (activeTab === 'csv') csvView.render(host);
-  else if (activeTab === 'raids') raidView.render(host);
-  else if (activeTab === 'presets') presetsView.render(host);
-  else if (activeTab === 'saved') savedView.render(host);
+  try {
+    if (activeTab === 'builder') builderView.render(host);
+    else if (activeTab === 'csv') csvView.render(host);
+    else if (activeTab === 'raids') raidView.render(host);
+    else if (activeTab === 'presets') presetsView.render(host);
+    else if (activeTab === 'saved') savedView.render(host);
+  } catch (err) {
+    reportCrash(host, err); // the header, the console and the other tabs keep working
+  }
 
   bindGlobalEvents();
 
@@ -537,6 +581,7 @@ function bindGlobalEvents() {
         const url = buildShareUrl(query, pokedexData);
         if (!url) return;
         window.history.replaceState(null, '', new URL(url).hash);
+        linkedDraft = JSON.stringify(query);
         copyText(url, 'console.sharedCopied');
       } else if (act === 'send-to-phone') {
         openSendToPhone({ query, pokedex: pokedexData, prefs, copyText });
@@ -568,6 +613,14 @@ function bindGlobalEvents() {
 window.addEventListener('hashchange', () => {
   openLinkedSearch();
   render();
+});
+
+// The last chance to keep text still being typed: a phone may close a page in the background
+// without any other event.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'hidden' || !healthy) return;
+  if (rawDraft === null || rawDraft === toText(query)) return;
+  persistDraft(parseSearchString(rawDraft, 'auto', pokedexData, query.mode).state);
 });
 
 // The service worker is generated at build time (see scripts/serviceWorkerPlugin.mjs).
