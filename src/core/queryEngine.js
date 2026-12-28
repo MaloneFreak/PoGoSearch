@@ -119,9 +119,9 @@ export function searchSpecies(text, pokedex, limit = 10) {
   return [...starts, ...contains].slice(0, limit);
 }
 
-/** Autocomplete label: the local name, plus the name in another language when that is what matched. */
-export function getSpeciesLabel(sp, uiLang, text = '') {
-  const name = getSpeciesName(sp, uiLang);
+/** Autocomplete label: the name in the game language, plus the name in another language when that is what matched. */
+export function getSpeciesLabel(sp, nameLang, text = '') {
+  const name = getSpeciesName(sp, nameLang);
   const query = normalizeText(text);
   if (!query || normalizeText(name).includes(query)) return name;
   const matched = SUPPORTED_LANGS.map((lang) => getSpeciesName(sp, lang)).find((n) => normalizeText(n).includes(query));
@@ -591,7 +591,8 @@ export function translateSearchString(rawStr, targetLang, sourceLang = 'auto', p
   };
 }
 
-export function explainTerm(term, uiLang = 'pt', pokedex = null) {
+/** What a term means, in the interface language. Species names are in `nameLang`, as in the person's game. */
+export function explainTerm(term, uiLang = 'pt', pokedex = null, nameLang = uiLang) {
   const neg = term.negated ? `${t(uiLang, 'explain.notPrefix')} ` : '';
   switch (term.kind) {
     case 'keyword':
@@ -619,7 +620,7 @@ export function explainTerm(term, uiLang = 'pt', pokedex = null) {
     case 'dex':
       return `${neg}${t(uiLang, 'explain.dexRange', { range: formatRange(term.min, term.max) })}`;
     case 'species': {
-      const loc = pokedex ? localizeSpeciesName(term.value, uiLang, pokedex) : term.value;
+      const loc = pokedex ? localizeSpeciesName(term.value, nameLang, pokedex) : term.value;
       return `${neg}${t(uiLang, term.family ? 'explain.family' : 'explain.species', { name: loc })}`;
     }
     case 'move': {
@@ -639,11 +640,11 @@ export function explainTerm(term, uiLang = 'pt', pokedex = null) {
   }
 }
 
-export function explainQuery(state, uiLang = 'pt', pokedex = null) {
+export function explainQuery(state, uiLang = 'pt', pokedex = null, nameLang = uiLang) {
   if (!state || !state.clauses || !state.clauses.length) return [];
   const orJoin = t(uiLang, 'explain.orJoin');
   return state.clauses
-    .map((c) => (c.terms || []).map((term) => explainTerm(term, uiLang, pokedex)).join(orJoin))
+    .map((c) => (c.terms || []).map((term) => explainTerm(term, uiLang, pokedex, nameLang)).join(orJoin))
     .filter(Boolean);
 }
 

@@ -44,14 +44,14 @@ export function createRegisterForm(ctx, { onChange }) {
     const species = getSpeciesIndex(ctx.pokedex).byId.get(typed.dex);
     reset();
     local.editingId = id;
-    local.text = getSpeciesName(species, ctx.prefs.uiLang);
+    local.text = getSpeciesName(species, ctx.prefs.searchLang);
     for (const key of Object.keys(local.values)) local.values[key] = String(typed[key] ?? '');
     local.flags = new Set(FLAGS.filter((flag) => typed[flag]));
   }
 
   function describe(typed) {
     const ui = ctx.prefs.uiLang;
-    const name = getSpeciesName(getSpeciesIndex(ctx.pokedex).byId.get(typed.dex), ui);
+    const name = getSpeciesName(getSpeciesIndex(ctx.pokedex).byId.get(typed.dex), ctx.prefs.searchLang);
     return typed.cp ? `${name}, ${t(ui, 'csv.colCp')} ${typed.cp}` : name;
   }
 
@@ -89,7 +89,7 @@ export function createRegisterForm(ctx, { onChange }) {
             open: local.open,
             placeholder: t(ui, 'csv.register.placeholder'),
             pokedex: ctx.pokedex,
-            uiLang: ui,
+            nameLang: ctx.prefs.searchLang,
             cleanText: withoutNumbers,
           })}
         </div>
@@ -120,7 +120,7 @@ export function createRegisterForm(ctx, { onChange }) {
     const input = form.querySelector('#reg-species');
 
     function setSpecies(species) {
-      local.text = getSpeciesName(species, ui);
+      local.text = getSpeciesName(species, ctx.prefs.searchLang);
       local.open = false;
       redraw('reg-cp');
     }
@@ -128,7 +128,7 @@ export function createRegisterForm(ctx, { onChange }) {
     bindSpeciesPicker(form, {
       id: 'reg-species',
       pokedex: ctx.pokedex,
-      uiLang: ui,
+      nameLang: ctx.prefs.searchLang,
       cleanText: withoutNumbers,
       onInput(text) {
         local.text = text;

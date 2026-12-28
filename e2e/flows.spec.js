@@ -215,6 +215,37 @@ test('reads the nicknames that Poke Genie gives', async ({ page, context }) => {
   await expect(rows.nth(2)).toContainText('(12/10/15)');
 });
 
+test('names Pokémon in the game language, which screenshots can tell', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const gameLang = (label) => page.locator('.game-lang-group').getByRole('button', { name: label, exact: true });
+  const species = page.locator('.shot-row [id^="shot-species-"]:is(input)');
+  const names = () => species.evaluateAll((inputs) => inputs.map((input) => input.value));
+  await openTab(page, 'Collection');
+  await page.locator('#reg-species').fill('snorlax 2750');
+  await page.locator('#reg-species').press('Enter');
+  const rows = page.locator('.data-table tbody tr');
+  await expect(rows.first()).toContainText('Snorlax');
+
+  const shot = await takeStorageScreenshot(context, [[3205, 'Letark', [13, 15, 12]], [712, 'Pikachu'], [2889, 'Glurak']]);
+  await page.locator('#shot-files').setInputFiles(shot);
+  await expect(species).toHaveCount(3, { timeout: 45_000 });
+  expect(await names()).toEqual(['Letarking', 'Pikachu', 'Glurak']);
+  await expect(page.getByText('the game language is now DE')).toBeVisible();
+  await expect(gameLang('DE')).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows.first()).toContainText('Relaxo');
+
+  // The person has the last word, also before registering.
+  await gameLang('EN').click();
+  expect(await names()).toEqual(['Slaking', 'Pikachu', 'Charizard']);
+  await gameLang('DE').click();
+  await page.getByRole('button', { name: 'Register (3)' }).click();
+  await expect(rows).toHaveCount(4);
+  await expect(rows.first()).toContainText('Letarking');
+  await page.reload();
+  await openTab(page, 'Collection');
+  await expect(rows.first()).toContainText('Letarking');
+});
+
 test('reads the IVs of a Pokémon from its appraisal', async ({ page, context }) => {
   test.setTimeout(60_000);
   const game = await context.newPage();

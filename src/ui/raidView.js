@@ -41,7 +41,7 @@ export function createRaidView(ctx) {
   function pickBoss(sp) {
     local.boss = sp;
     local.form = '';
-    local.bossText = getSpeciesName(sp, ctx.prefs.uiLang);
+    local.bossText = getSpeciesName(sp, ctx.prefs.searchLang);
     local.bossOpen = false;
     setTypes([...sp.t]);
   }
@@ -120,7 +120,7 @@ export function createRaidView(ctx) {
               open: local.bossOpen,
               placeholder: t(uiLang, 'raids.bossPlaceholder'),
               pokedex: ctx.pokedex,
-              uiLang,
+              nameLang: ctx.prefs.searchLang,
               cleanText: cleanBossText,
             })}
           </div>
@@ -189,7 +189,7 @@ export function createRaidView(ctx) {
     bindSpeciesPicker(container, {
       id: 'raid-boss',
       pokedex: ctx.pokedex,
-      uiLang,
+      nameLang: ctx.prefs.searchLang,
       cleanText: cleanBossText,
       onInput(text) {
         local.bossText = text;

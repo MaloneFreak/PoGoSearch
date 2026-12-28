@@ -192,6 +192,13 @@ for (const evt of ['pointerup', 'mouseup', 'pointercancel', 'dragend']) {
   );
 }
 
+/** Language of the search strings and of the species names. */
+function setGameLang(lang) {
+  prefs.searchLang = lang;
+  prefs.syncLang = baseLang(lang) === prefs.uiLang;
+  savePrefs(prefs);
+}
+
 const ctx = {
   prefs,
   pokedex: pokedexData,
@@ -208,6 +215,7 @@ const ctx = {
   setTab,
   copyText,
   toast: showToast,
+  setGameLang,
 };
 
 const builderView = createBuilderView(ctx);
@@ -310,14 +318,14 @@ function renderConsole() {
   const ui = prefs.uiLang;
   const gameLang = prefs.searchLang;
   const queryStr = serializeQuery(query, gameLang, pokedexData);
-  const explanations = explainQuery(query, ui, pokedexData);
+  const explanations = explainQuery(query, ui, pokedexData, gameLang);
   const editingRaw = rawDraft !== null;
   const parsedCheck = queryStr ? parseSearchString(queryStr, gameLang, pokedexData, query.mode) : { warnings: [] };
 
   const activeChips = [];
   query.clauses.forEach((clause, ci) => {
     clause.terms.forEach((term, ti) => {
-      const label = explainTerm(term, ui, pokedexData);
+      const label = explainTerm(term, ui, pokedexData, gameLang);
       activeChips.push(`
         <span class="active-chip ${term.negated ? 'is-neg' : ''}" title="${esc(t(ui, 'console.toggleNotHint'))}">
           <button type="button" style="border:none;background:transparent;color:inherit;padding:0;font-weight:600;font-size:inherit;" aria-pressed="${term.negated ? 'mixed' : 'true'}" data-action="flip-term" data-ci="${ci}" data-ti="${ti}">${esc(label)}</button>
@@ -548,9 +556,7 @@ function bindGlobalEvents() {
         query.clauses = [];
         render();
       } else if (act === 'set-game-lang') {
-        prefs.searchLang = el.dataset.lang;
-        prefs.syncLang = baseLang(prefs.searchLang) === prefs.uiLang;
-        savePrefs(prefs);
+        setGameLang(el.dataset.lang);
         render();
       } else if (act === 'copy-main') {
         const str = serializeQuery(query, prefs.searchLang, pokedexData);
