@@ -43,10 +43,13 @@ function keepDarkText(image, { x0 = 0, y0 = 0, x1 = image.width, y1 = image.heig
   return canvas;
 }
 
-const DIGIT_HEIGHT = 60; // smaller digits are read wrong more often
+const DIGIT_HEIGHT = 60; // the small digits in a nickname are read wrong more often below this
 
-/** Draws only some shapes of a picture, in black on white, large enough to read. */
-function drawShapes(shapes, pictureWidth) {
+/**
+ * Draws only some shapes of a picture, in black on white, large enough to read. With a `digitHeight`
+ * they get exactly that height, also when it makes them smaller.
+ */
+function drawShapes(shapes, pictureWidth, digitHeight) {
   const margin = 30;
   const left = Math.min(...shapes.map((shape) => shape.x0)) - margin;
   const top = Math.min(...shapes.map((shape) => shape.y0)) - margin;
@@ -60,7 +63,8 @@ function drawShapes(shapes, pictureWidth) {
     const x = pixel % pictureWidth;
     context.fillRect(x - left, (pixel - x) / pictureWidth - top, 1, 1);
   }
-  const scale = Math.max(1, DIGIT_HEIGHT / (height - 2 * margin));
+  const shapesHeight = height - 2 * margin;
+  const scale = digitHeight ? digitHeight / shapesHeight : Math.max(1, DIGIT_HEIGHT / shapesHeight);
   if (scale === 1) return canvas;
   const large = createCanvas(Math.round(width * scale), Math.round(height * scale));
   large.context.imageSmoothingQuality = 'high';
@@ -103,9 +107,9 @@ export async function openTextReader() {
       return data.text.trim();
     },
     /** Numbers, given the shapes of their digits. */
-    async readNumbers(shapes, pictureWidth) {
+    async readNumbers(shapes, pictureWidth, digitHeight) {
       await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE, tessedit_char_whitelist: '0123456789 ' });
-      const { data } = await worker.recognize(drawShapes(shapes, pictureWidth));
+      const { data } = await worker.recognize(drawShapes(shapes, pictureWidth, digitHeight));
       return { text: data.text.trim(), confidence: data.confidence };
     },
     close: () => worker.terminate(),

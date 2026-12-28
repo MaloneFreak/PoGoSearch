@@ -10,6 +10,7 @@ import { bindSpeciesPicker, renderSpeciesPicker } from './speciesPicker.js';
 import { openPicture, openTextReader } from './textReader.js';
 
 const PICTURE_WIDTH = 76;
+const CP_DIGIT_HEIGHT = 36; // the large digits of the CP are misread at their own size: 886 as 386
 
 /** The part of the screenshot that shows one Pokémon, to compare with what was read. */
 function cutPicture(canvas, { x0, y0, x1, y1 }) {
@@ -54,11 +55,13 @@ async function readScreenshot(reader, file, pokedex) {
   const words = await reader.readDarkWords(image);
   const ivs = readAppraisalBars(image);
   let items = ivs ? [] : readStorageScreenshot(words, image.width, pokedex);
-  // The screen of a single Pokémon has other numbers too, such as the candies, but not three in a grid.
-  if (items.length < 3) {
-    const cp = findCpDigits(image);
-    const cpText = cp ? await reader.readNumbers(cp.digits, image.width) : { text: '', confidence: 0 };
-    if (ivs || cp) items = [readPokemonScreen(words, image.width, { ...cpText, labeled: Boolean(cp?.labeled) }, ivs, pokedex)];
+  // The screen of a single Pokémon has other numbers too, such as the clock, the battery and the
+  // candies. Only the storage has several with a name, and it never has the large white CP on top.
+  const cp = findCpDigits(image);
+  if (cp?.labeled || items.filter((item) => item.dex && item.cp).length < 3) {
+    const cpText = cp ? await reader.readNumbers(cp.digits, image.width, CP_DIGIT_HEIGHT) : { text: '', confidence: 0 };
+    const cpRead = { ...cpText, digits: cp?.digits.length ?? 0, labeled: Boolean(cp?.labeled) };
+    if (ivs || cp) items = [readPokemonScreen(words, image.width, cpRead, ivs, pokedex)];
   }
   const found = [];
   for (const item of items) {
