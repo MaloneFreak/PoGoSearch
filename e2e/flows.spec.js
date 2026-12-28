@@ -291,6 +291,30 @@ test('reads the IVs of a Pokémon from its appraisal', async ({ page, context })
   await expect(page.locator('.data-table tbody tr').first()).toContainText('(12/14/1)');
 });
 
+test('reads a single Pokémon without the appraisal, not the clock and the battery', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const game = await context.newPage();
+  // The clock has no colon because the reader often misses it, and then takes the time for a CP.
+  await game.setContent(`<meta name="viewport" content="width=device-width"><style>body{margin:0;background:#2a62a8;font-family:sans-serif;color:#fff}div{position:absolute;box-sizing:border-box}</style>
+    <div style="top:1.5vw;left:10vw;font-size:4vw">2252</div>
+    <div style="top:1.5vw;left:81vw;font-size:4vw">87</div>
+    <div style="top:42px;left:0;right:0;text-align:center"><span style="font-size:19px">CP</span><span style="font-size:32px;letter-spacing:1px;margin-left:3px">886</span></div>
+    <div style="top:75vw;left:10px;right:10px;height:140vw;background:#fff;border-radius:6px;padding-top:12vw;text-align:center;color:#44696c;font-size:26px">Vanillite</div>
+    <div style="top:160vw;left:0;right:0;text-align:center;color:#44696c;font-size:4vw">173</div>
+    <div style="top:160vw;left:81vw;color:#44696c;font-size:4vw">21</div>`);
+  const buffer = await game.screenshot();
+  await game.close();
+
+  await openTab(page, 'Collection');
+  await page.locator('#shot-files').setInputFiles({ name: 'single.png', mimeType: 'image/png', buffer });
+  await expect(page.locator('.shot-row').first()).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator('.shot-row')).toHaveCount(1);
+  await expect(page.locator('#shot-species-0')).toHaveValue('Vanillite');
+  await expect(page.locator('#shot-cp-0')).toHaveValue('886');
+  await expect(page.locator('#shot-ivs-0')).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Register (1)' })).toBeEnabled();
+});
+
 test('says so when the screenshot reader cannot be downloaded', async ({ page, context, site }) => {
   const shot = await takeStorageScreenshot(context, [[842, 'Bulbasaur']]);
   await openTab(page, 'Collection');

@@ -208,7 +208,8 @@ export function splitNicknameIvs(text, digits) {
 /**
  * Pokémon on the screen of a single one.
  * @param {{ text: string, x0: number, y0: number, x1: number, y1: number }[]} words dark text on it
- * @param {{ text: string, confidence: number, labeled: boolean }} cpText what was read in the digits
+ * @param {{ text: string, confidence: number, digits: number, labeled: boolean }} cpText what was read
+ *   in the digits, and how many there are
  * @param {{ atk: number, def: number, sta: number } | null} ivs
  */
 export function readPokemonScreen(words, width, cpText, ivs, pokedex) {
@@ -218,7 +219,7 @@ export function readPokemonScreen(words, width, cpText, ivs, pokedex) {
   const line = largest
     ? candidates.filter((word) => word.y0 < largest.y1 && word.y1 > largest.y0).sort((a, b) => a.x0 - b.x0).map((word) => word.text).join(' ')
     : '';
-  const isClear = cpText.confidence >= 75 && /^\d{2,4}$/.test(cpText.text) && Number(cpText.text) <= MAX_CP;
+  const isClear = cpText.confidence >= 75 && /^\d{2,4}$/.test(cpText.text) && cpText.text.length === cpText.digits && Number(cpText.text) <= MAX_CP;
   return {
     dex: matchReadName(line, pokedex)?.id ?? null,
     name: cleanReadName(line),

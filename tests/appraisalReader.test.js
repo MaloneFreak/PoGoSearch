@@ -132,13 +132,18 @@ describe('screen of a single Pokémon', () => {
   ];
 
   it('puts name, CP and IVs together', () => {
-    const cp = { text: '2705', confidence: 95, labeled: true };
+    const cp = { text: '2705', confidence: 95, digits: 4, labeled: true };
     const ivs = { atk: 12, def: 14, sta: 14 };
     expect(readPokemonScreen(words, 1080, cp, ivs, pokedex)).toMatchObject({ dex: 250, name: 'Ho-Oh', cp: 2705, unsure: false, ...ivs });
   });
 
   it('leaves the CP empty when it was not clear', () => {
-    const cp = { text: '705', confidence: 57, labeled: false };
+    const cp = { text: '705', confidence: 57, digits: 3, labeled: false };
     expect(readPokemonScreen(words, 1080, cp, null, pokedex)).toMatchObject({ dex: 250, cp: null, unsure: true });
+  });
+
+  it('leaves the CP empty when it has more numbers than there are digits', () => {
+    const cp = { text: '3886', confidence: 95, digits: 3, labeled: true };
+    expect(readPokemonScreen(words, 1080, cp, null, pokedex).cp).toBeNull();
   });
 });
