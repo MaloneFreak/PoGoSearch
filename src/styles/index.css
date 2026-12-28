@@ -1722,6 +1722,27 @@ button {
   align-items: start;
 }
 
+.raid-now {
+  margin-bottom: 14px;
+}
+
+.raid-tier {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.raid-now a {
+  color: var(--accent);
+}
+
+.raid-tier-name {
+  padding-top: 7px; /* level with the first row of bosses */
+  font-weight: 700;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
 .raid-options {
   gap: 10px 18px;
   align-items: flex-start;

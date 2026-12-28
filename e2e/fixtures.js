@@ -16,6 +16,21 @@ const TYPES = {
   '.woff2': 'font/woff2',
 };
 
+const raid = (name, tier, ...types) => ({ name, tier, types: types.map((type) => ({ name: type })) });
+export const RAIDS = [
+  raid('Dedenne wearing Holiday Attire', '1-Star Raids', 'electric', 'fairy'),
+  raid('Shadow Lapras', '3-Star Raids', 'water', 'ice'),
+  raid('Lugia', '5-Star Raids', 'psychic', 'flying'),
+  raid('Mega Charizard X', 'Mega Raids', 'fire', 'dragon'),
+  raid('Shadow Dialga', '5-Star Raids', 'steel', 'dragon'),
+];
+
+/** Answers the list of current raids, which comes from another site. `list` null is a failed download. */
+export const serveRaids = (context, list) =>
+  context.route('https://raw.githubusercontent.com/**', (route) =>
+    list ? route.fulfill({ json: list, headers: { 'access-control-allow-origin': '*' } }) : route.abort()
+  );
+
 /**
  * Serves the production build to a single test, which can make the server misbehave:
  * - site.mode: 'ok', 'silent' (weak signal, no answer), 'error' (HTTP 503) or 'offline'
@@ -76,6 +91,7 @@ export const test = base.extend({
         window.copiedText = text;
       };
     });
+    await serveRaids(context, RAIDS); // the tests never depend on the real list
     await use(context);
   },
 });

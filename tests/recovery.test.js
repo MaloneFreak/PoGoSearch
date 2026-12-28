@@ -25,7 +25,7 @@ describe('recovery screen build', () => {
 
   it('never clears the saved searches or the preferences', () => {
     const [, keys] = renderRecoveryScript(template).match(/"resetKeys":(\[.*?\])/);
-    expect(JSON.parse(keys)).toEqual(['pogosearch_draft_v1', 'pogosearch_csv_v1']);
+    expect(JSON.parse(keys)).toEqual(['pogosearch_draft_v1', 'pogosearch_csv_v1', 'pogosearch_raids_v1']);
   });
 });
 

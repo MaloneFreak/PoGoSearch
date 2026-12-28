@@ -1,13 +1,18 @@
 import { TYPE_COLORS, TYPE_LIST } from '../data/keywords.js';
 import { I18N, t } from '../data/i18n.js';
 import { getSpeciesName, searchSpecies, serializeQuery } from '../core/queryEngine.js';
+import { fetchRaidList, parseRaidList } from '../core/raidBosses.js';
 import { buildCounterQuery, getWeaknesses } from '../core/raidCounters.js';
+import { loadRaidList, saveRaidList } from '../core/storage.js';
 import { esc } from './common.js';
 import { icon } from './icons.js';
 import { bindSpeciesPicker, renderSpeciesPicker } from './speciesPicker.js';
 
 const CP_OPTIONS = [null, 1500, 2000, 2500, 3000];
 const MAX_TYPES = 2;
+const REFRESH_MS = 30 * 60 * 1000;
+const RETRY_MS = 60 * 1000;
+const LOW_TIER = /^[1-4]$/; // hidden at first: few people need a team for these
 // People type "Mega Charizard" or "Shadow Mewtwo", but the Pokédex only has the species name.
 const FORM_PREFIX = /^(mega|primal|primitivo|primigenio|proto|shadow|sombroso|oscuro|crypto)[\s-]+(?=\S)/i;
 const cleanBossText = (text) => text.trim().replace(FORM_PREFIX, '');
@@ -20,12 +25,33 @@ function formLabel(form, uiLang) {
   return [known ?? pretty(first), ...rest.map(pretty)].join(' ');
 }
 
+/** "Dialga (Sombroso)", "Charizard (Mega X)", "Tornadus (Therian Forme)". The name is the one in the game. */
+function bossLabel(boss, uiLang, nameLang) {
+  if (!boss.species) return boss.name;
+  const details = [
+    boss.shadow ? t(uiLang, 'keywords.shadow') : '',
+    boss.form ? formLabel(boss.form, uiLang) : '',
+    boss.detail,
+  ].filter(Boolean);
+  const name = getSpeciesName(boss.species, nameLang);
+  return details.length ? `${name} (${details.join(', ')})` : name;
+}
+
 export function createRaidView(ctx) {
+  const stored = loadRaidList();
+  const now = {
+    bosses: parseRaidList(stored?.list, ctx.pokedex),
+    savedAt: stored?.savedAt ?? 0,
+    nextCheck: (stored?.savedAt ?? 0) + REFRESH_MS,
+    loading: false,
+    showAll: false,
+  };
   const local = {
     bossText: '',
     bossOpen: false,
     boss: null,
     form: '', // '' is the normal form
+    raidId: '', // boss picked from the current raids
     types: [],
     skippedTypes: new Set(), // attack types the person took out of the search
     moves: 'both', // 'both' | 'any'
@@ -41,9 +67,89 @@ export function createRaidView(ctx) {
   function pickBoss(sp) {
     local.boss = sp;
     local.form = '';
+    local.raidId = '';
     local.bossText = getSpeciesName(sp, ctx.prefs.searchLang);
     local.bossOpen = false;
     setTypes([...sp.t]);
+  }
+
+  function pickCurrentBoss(boss) {
+    if (boss.species) pickBoss(boss.species);
+    else {
+      local.boss = null;
+      local.bossOpen = false;
+      local.bossText = boss.name;
+    }
+    // The Pokédex only lists forms whose types differ from the normal one, so the types tell them apart.
+    const sameTypes = ({ t: types }) => types.length === boss.types.length && types.every((type) => boss.types.includes(type));
+    local.form = local.boss?.forms?.find(sameTypes)?.f ?? '';
+    local.raidId = boss.id;
+    setTypes([...boss.types]);
+  }
+
+  /** Downloads the current raids when this screen opens and the last copy is old. */
+  async function refreshBosses() {
+    if (now.loading || Date.now() < now.nextCheck) return;
+    now.loading = true;
+    try {
+      const list = await fetchRaidList();
+      const bosses = parseRaidList(list, ctx.pokedex);
+      if (!bosses.length) throw new Error('empty raid list');
+      Object.assign(now, { bosses, savedAt: Date.now(), nextCheck: Date.now() + REFRESH_MS });
+      saveRaidList(list, now.savedAt);
+    } catch {
+      now.nextCheck = Date.now() + RETRY_MS; // no internet or the source changed: keep the last copy
+    }
+    now.loading = false;
+    if (document.querySelector('.raid-grid')) ctx.renderSoon();
+  }
+
+  // People leave the app open on this screen while they play.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && document.querySelector('.raid-grid')) refreshBosses();
+  });
+
+  function renderCurrentBosses(uiLang) {
+    const visible = now.bosses.filter(({ tier }) => now.showAll || !LOW_TIER.test(tier));
+    const hidden = now.bosses.length - visible.length;
+    const tiers = [...new Set(visible.map(({ tier }) => tier))];
+    const link = (name, url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>`;
+    const updated = new Date(now.savedAt).toLocaleString(uiLang === 'pt' ? 'pt-BR' : uiLang, { dateStyle: 'short', timeStyle: 'short' });
+    return `
+      <section class="smart-card raid-now" aria-label="${esc(t(uiLang, 'raids.nowTitle'))}">
+        <h3>${esc(t(uiLang, 'raids.nowTitle'))}</h3>
+        ${
+          now.bosses.length
+            ? `${tiers
+                .map(
+                  (tier) => `<div class="raid-tier">
+                    <span class="raid-tier-name">${tier === 'mega' ? esc(t(uiLang, 'raids.forms.mega')) : /^\d$/.test(tier) ? `${tier}★` : esc(tier)}</span>
+                    <div class="chip-grid">${visible
+                      .filter((boss) => boss.tier === tier)
+                      .map(
+                        (boss) =>
+                          `<button type="button" class="filter-chip ${local.raidId === boss.id ? 'state-inc' : ''}" aria-pressed="${local.raidId === boss.id}" data-action="current-boss" data-boss="${esc(boss.id)}">${boss.types
+                            .map((type) => `<span class="type-dot" style="background:${TYPE_COLORS[type]}"></span>`)
+                            .join('')}<span>${esc(bossLabel(boss, uiLang, ctx.prefs.searchLang))}</span></button>`
+                      )
+                      .join('')}</div>
+                  </div>`
+                )
+                .join('')}
+              ${
+                hidden || now.showAll
+                  ? `<div><button type="button" class="btn btn-sm" data-action="toggle-tiers" aria-expanded="${now.showAll}">${esc(
+                      t(uiLang, now.showAll ? 'raids.nowLess' : 'raids.nowAll', { n: hidden })
+                    )}</button></div>`
+                  : ''
+              }
+              <p class="field-hint">${esc(t(uiLang, 'raids.nowSource'))} ${link('LeekDuck', 'https://leekduck.com/boss/')} via ${link(
+                'ScrapedDuck',
+                'https://github.com/bigfoott/ScrapedDuck'
+              )}. ${esc(t(uiLang, 'raids.nowUpdated', { date: updated }))}</p>`
+            : `<p class="field-hint">${esc(t(uiLang, now.loading ? 'raids.nowLoading' : 'raids.nowError'))}</p>`
+        }
+      </section>`;
   }
 
   function getAttackTypes() {
@@ -104,12 +210,14 @@ export function createRaidView(ctx) {
     const uiLang = ctx.prefs.uiLang;
     const weaknesses = getWeaknesses(local.types);
     const forms = local.boss?.forms ?? [];
+    refreshBosses();
 
     container.innerHTML = `
       <div class="section-head">
         <h2 class="section-title">${esc(t(uiLang, 'raids.title'))}</h2>
         <p class="section-sub">${esc(t(uiLang, 'raids.subtitle'))}</p>
       </div>
+      ${renderCurrentBosses(uiLang)}
       <div class="smart-grid raid-grid">
         <div class="smart-card">
           <div>
@@ -148,7 +256,7 @@ export function createRaidView(ctx) {
           </div>
         </div>
 
-        <div class="smart-card">
+        <div class="smart-card" id="raid-result">
           ${
             weaknesses.length
               ? `<div>
@@ -225,10 +333,23 @@ export function createRaidView(ctx) {
           ctx.setTab('builder');
           return;
         }
-        if (action === 'form') {
+        if (action === 'current-boss') {
+          const boss = now.bosses.find(({ id }) => id === el.dataset.boss);
+          if (!boss) return; // a newer list arrived during the tap
+          pickCurrentBoss(boss);
+          render(container);
+          // On a phone the result is below the types of the boss, out of sight.
+          container.querySelector('#raid-result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          return;
+        }
+        if (action === 'toggle-tiers') {
+          now.showAll = !now.showAll;
+        } else if (action === 'form') {
+          local.raidId = '';
           local.form = el.dataset.form;
           setTypes([...(local.boss.forms.find(({ f }) => f === local.form)?.t ?? local.boss.t)]);
         } else if (action === 'boss-type') {
+          local.raidId = '';
           // Marking a third type replaces the oldest one.
           setTypes(
             local.types.includes(type) ? local.types.filter((x) => x !== type) : [...local.types, type].slice(-MAX_TYPES)
