@@ -22,12 +22,15 @@ const TYPES = {
  */
 async function startSite() {
   if (!existsSync(join(DIST, 'index.html'))) throw new Error('There is no build in dist/. Run "npm run build" first.');
-  const site = { mode: 'ok', missing: null };
+  const site = { mode: 'ok', missing: null, waiting: [] };
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url, 'http://localhost');
     const path = pathname.endsWith('/') ? `${pathname}index.html` : pathname;
     const file = join(DIST, path);
-    if (site.mode === 'silent') return;
+    if (site.mode === 'silent') {
+      site.waiting.push(path);
+      return;
+    }
     if (site.mode === 'offline') {
       request.socket.destroy();
     } else if (site.mode === 'error') {

@@ -60,8 +60,11 @@ test.describe('after the first visit', () => {
   for (const mode of ['offline', 'silent', 'error']) {
     test(`opens when the server is ${mode}`, async ({ page, site }) => {
       site.mode = mode;
-      await page.goto('/', { timeout: 8000 });
+      // What counts is the app on screen, not the load event.
+      await page.goto('/', { waitUntil: 'commit', timeout: 5000 });
       await expect(consoleButton(page, 'Copy')).toBeVisible();
+      await page.waitForTimeout(1500);
+      console.log('DIAG', mode, await page.evaluate(() => document.readyState), JSON.stringify(site.waiting));
     });
   }
 });
