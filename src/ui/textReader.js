@@ -28,11 +28,14 @@ export async function openPicture(file) {
 }
 
 /** Copy with only the dark text left, which the reader gets wrong much less often. */
-function keepDarkText({ data, width, height }) {
+function keepDarkText(image, { x0 = 0, y0 = 0, x1 = image.width, y1 = image.height } = {}) {
+  const [width, height] = [x1 - x0, y1 - y0];
   const { canvas, context } = createCanvas(width, height);
   const copy = context.createImageData(width, height);
-  for (let i = 0; i < data.length; i += 4) {
-    const brightness = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+  for (let i = 0; i < copy.data.length; i += 4) {
+    const pixel = i / 4;
+    const from = ((y0 + Math.floor(pixel / width)) * image.width + x0 + (pixel % width)) * 4;
+    const brightness = 0.299 * image.data[from] + 0.587 * image.data[from + 1] + 0.114 * image.data[from + 2];
     copy.data[i] = copy.data[i + 1] = copy.data[i + 2] = ((brightness - DARK) * 255) / (PALE - DARK); // stays in 0-255
     copy.data[i + 3] = 255;
   }
@@ -40,7 +43,9 @@ function keepDarkText({ data, width, height }) {
   return canvas;
 }
 
-/** Draws only some shapes of a picture, in black on white. */
+const DIGIT_HEIGHT = 60; // smaller digits are read wrong more often
+
+/** Draws only some shapes of a picture, in black on white, large enough to read. */
 function drawShapes(shapes, pictureWidth) {
   const margin = 30;
   const left = Math.min(...shapes.map((shape) => shape.x0)) - margin;
@@ -55,7 +60,12 @@ function drawShapes(shapes, pictureWidth) {
     const x = pixel % pictureWidth;
     context.fillRect(x - left, (pixel - x) / pictureWidth - top, 1, 1);
   }
-  return canvas;
+  const scale = Math.max(1, DIGIT_HEIGHT / (height - 2 * margin));
+  if (scale === 1) return canvas;
+  const large = createCanvas(Math.round(width * scale), Math.round(height * scale));
+  large.context.imageSmoothingQuality = 'high';
+  large.context.drawImage(canvas, 0, 0, large.canvas.width, large.canvas.height);
+  return large.canvas;
 }
 
 /** Starts the reader. Call `close` at the end, because it holds a lot of memory. */
@@ -79,9 +89,22 @@ export async function openTextReader() {
         .flatMap((line) => line.words)
         .map(({ text, confidence, bbox }) => ({ text, confidence, x0: bbox.x0, y0: bbox.y0, x1: bbox.x1, y1: bbox.y1 }));
     },
-    /** A number, given the shapes of its digits. */
-    async readNumber(shapes, pictureWidth) {
-      await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE, tessedit_char_whitelist: '0123456789' });
+    /** One line of dark text in a part of the picture. */
+    async readDarkLine(image, { x0, y0, x1, y1 }) {
+      const margin = 6;
+      const box = {
+        x0: Math.max(0, Math.floor(x0)),
+        x1: Math.min(image.width, Math.ceil(x1)),
+        y0: Math.max(0, Math.floor(y0) - margin),
+        y1: Math.min(image.height, Math.ceil(y1) + margin),
+      };
+      await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE, tessedit_char_whitelist: '' });
+      const { data } = await worker.recognize(keepDarkText(image, box));
+      return data.text.trim();
+    },
+    /** Numbers, given the shapes of their digits. */
+    async readNumbers(shapes, pictureWidth) {
+      await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE, tessedit_char_whitelist: '0123456789 ' });
       const { data } = await worker.recognize(drawShapes(shapes, pictureWidth));
       return { text: data.text.trim(), confidence: data.confidence };
     },

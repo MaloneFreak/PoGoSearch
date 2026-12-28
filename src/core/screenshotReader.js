@@ -54,28 +54,46 @@ function getPlainNames(pokedex) {
   return plain;
 }
 
-/** The only species with a name that starts like this, or null. */
-function matchBeginning(start, plain) {
-  if (start.length < 5) return null;
+/** The name without the tag before it and other signs around it. */
+const trimSigns = (text) => text.replace(/^(?:[^\p{L}\p{N}]|\S\s)+/u, '').replace(/[^\p{L}\p{N}♀♂.%)]+$/u, '');
+
+// Poke Genie renames a Pokémon to its name, cut to six letters, and the IVs in dark circles. The
+// reader takes the circles for signs or for round letters: "LetarkQOQ", "Letark @® 26".
+const NAME_WITH_IVS = /^(\p{L}{5,}?)(?:\s*(?:[^\p{L}\s]|[QOCGD])){2,}/u;
+
+/** The name in a text read from a picture, without the signs around it and the IVs after it. */
+export function cleanReadName(text) {
+  const name = trimSigns(text);
+  return NAME_WITH_IVS.exec(name)?.[1] ?? name;
+}
+
+/**
+ * Species for the beginning of a name, which Poke Genie cuts to six letters. Null when it could be
+ * more than one: "Kabuto" may be Kabutops.
+ */
+export function matchNameStart(text, pokedex) {
+  const plain = getPlainNames(pokedex);
+  const start = lettersOf(trimSigns(text));
+  if (start.length < 5) return plain.get(start) ?? null;
   const species = new Set([...plain].filter(([name]) => name.startsWith(start)).map(([, sp]) => sp));
   return species.size === 1 ? [...species][0] : null;
 }
 
 /**
  * Species for a name read from a picture, accepting a few wrong letters. Nicknames that keep the name
- * count too, also when it is cut short to make room for the IVs: "Pikachu 98", "Letark 14 15 14".
- * Null when nothing is close, or when two are equally close.
+ * count too: "Pikachu 98", or the beginning of the name with the IVs after it. Null when nothing is
+ * close, or when it could be more than one.
  */
 export function matchReadName(text, pokedex) {
   const plain = getPlainNames(pokedex);
   const query = lettersOf(text);
   if (plain.has(query)) return plain.get(query);
+  const cut = NAME_WITH_IVS.exec(trimSigns(text));
+  if (cut && [...plain.keys()].some((name) => name.startsWith(lettersOf(cut[1])))) return matchNameStart(cut[1], pokedex);
   for (const word of text.split(/\s+/)) {
     const species = plain.get(lettersOf(word));
     if (species) return species;
   }
-  const beginning = matchBeginning(lettersOf(/\p{L}+/u.exec(text)?.[0] ?? ''), plain);
-  if (beginning) return beginning;
   const limit = Math.floor(query.length / 4);
   let best = null;
   let bestDistance = limit + 1;
@@ -151,9 +169,6 @@ function getRowHeight(cps, width) {
   return Math.min(...gaps, (width / COLUMNS) * 1.4);
 }
 
-/** The name without the tag before it and other signs around it. */
-export const trimSigns = (text) => text.replace(/^(?:[^\p{L}\p{N}]|\S\s)+/u, '').replace(/[^\p{L}\p{N}♀♂.%)]+$/u, '');
-
 /**
  * Pokémon in one screenshot of the storage, in reading order. Those cut off at the top or at the
  * bottom are left out: they are whole in the next screenshot.
@@ -184,7 +199,8 @@ export function readStorageScreenshot(words, width, pokedex) {
     match?.line.words.forEach((word) => used.add(word));
     found.push({
       dex: match?.species?.id ?? null,
-      name: match ? trimSigns(match.line.text) : '',
+      name: match ? cleanReadName(match.line.text) : '',
+      nameBox: match ? joinBoxes(match.line.words) : null,
       cp: cp.cp,
       unsure: cp.word.confidence < MIN_CONFIDENCE,
       box: boxAround(middle, cp.y0, match?.line.y1 ?? cp.y0 + rowHeight * 0.75),
@@ -197,7 +213,7 @@ export function readStorageScreenshot(words, width, pokedex) {
     const species = !used.has(word) && word.y0 > cps[0].y1 && plain.get(lettersOf(word.text));
     if (!species || !/\p{L}{3}/u.test(word.text)) continue;
     const middle = (Math.floor(centerX(word) / half / 2) + 0.5) * half * 2;
-    found.push({ dex: species.id, name: trimSigns(word.text), cp: null, box: boxAround(middle, word.y1 - rowHeight * 0.75, word.y1) });
+    found.push({ dex: species.id, name: cleanReadName(word.text), cp: null, box: boxAround(middle, word.y1 - rowHeight * 0.75, word.y1) });
   }
   return found.sort((a, b) => (Math.abs(a.box.y0 - b.box.y0) < half ? a.box.x0 - b.box.x0 : a.box.y0 - b.box.y0));
 }
