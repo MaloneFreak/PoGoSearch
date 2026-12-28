@@ -60,11 +60,9 @@ test.describe('after the first visit', () => {
   for (const mode of ['offline', 'silent', 'error']) {
     test(`opens when the server is ${mode}`, async ({ page, site }) => {
       site.mode = mode;
-      // What counts is the app on screen, not the load event.
+      // Not the load event: WebKit holds it until the manifest arrives, with the app already on screen.
       await page.goto('/', { waitUntil: 'commit', timeout: 5000 });
       await expect(consoleButton(page, 'Copy')).toBeVisible();
-      await page.waitForTimeout(1500);
-      console.log('DIAG', mode, await page.evaluate(() => document.readyState), JSON.stringify(site.waiting));
     });
   }
 });
