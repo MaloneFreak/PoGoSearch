@@ -9,12 +9,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "e2e": "vite build && playwright test",
     "gen:pokedex": "node scripts/generate-pokedex.mjs"
   },
   "dependencies": {
     "uqr": "^0.1.3"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "jsqr": "^1.4.0",
     "vite": "^6.4.6",
     "vitest": "^2.1.9"

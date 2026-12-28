@@ -84,19 +84,23 @@ CI uses Node.js 22.
 npm install
 npm run dev          # start the Vite dev server
 npm test             # run the unit tests (Vitest)
+npm run e2e          # build the app and run the browser tests (Playwright)
 npm run build        # build the production bundle into dist/
 npm run gen:pokedex  # optional: rebuild src/data/pokedex.json from PokeAPI data (needs internet)
 ```
+
+The browser tests need a one-time `npx playwright install chromium webkit`. They run the production build as an Android phone (Chromium) and as an iPhone (WebKit, the engine of Safari).
 
 The only runtime dependency is [uqr](https://github.com/unjs/uqr), which draws the QR code. The main folders are:
 
 - `src/core`: query engine (builds, parses and translates strings), CSV parser, share links, raid counters and local storage
 - `src/data`: search keywords per language, interface text, presets, type chart and the Pokédex
 - `src/ui`: the five screens (builder, CSV import, raid counters, presets, saved searches), dialogs and the install guide
+- `tests`: unit tests. `e2e`: browser tests of the main flows, including offline, weak signal and the recovery screen
 - `src/recovery.js`: the screen shown when the app cannot start or part of it breaks. `scripts/recoveryPlugin.mjs` puts it inside `index.html`, so it works even when the app's script does not load
 - `scripts/serviceWorkerPlugin.mjs`: writes `dist/sw.js` at build time, with the files needed offline and a cache version that changes when they do. The manifest and the icons stay out of the cache, because the browser needs them fresh to install the app. The page comes from the network, or from the cache when there is no answer in 2 seconds
 
-Every push to `main` runs the tests, builds the app and deploys it to GitHub Pages.
+Every pull request runs the unit and browser tests. Every push to `main` runs them again, builds the app and deploys it to GitHub Pages. If a test fails, the site stays as it was.
 
 ## Disclaimer
 
