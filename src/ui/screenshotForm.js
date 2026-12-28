@@ -127,7 +127,7 @@ export function createScreenshotForm(ctx, { getEntries, onAdd }) {
         <label class="shot-cp"><span>${esc(t(ui, 'csv.colCp'))}</span>
           <input id="shot-cp-${i}" class="input" type="number" inputmode="numeric" step="1" min="10" max="${MAX_CP}" value="${esc(row.cp)}" data-shot-cp="${i}" />
         </label>
-        ${row.ivs === null ? '' : `<label class="shot-cp"><span>${esc(t(ui, 'csv.shots.ivs'))}</span>
+        ${row.ivs === null ? '' : `<label class="shot-cp shot-ivs"><span>${esc(t(ui, 'csv.shots.ivs'))}</span>
           <input id="shot-ivs-${i}" class="input" type="text" inputmode="decimal" autocomplete="off" placeholder="–/–/–" value="${esc(row.ivs)}" />
         </label>`}
         </div>

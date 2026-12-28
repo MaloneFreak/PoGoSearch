@@ -234,6 +234,21 @@ test('reads the IVs of a Pokémon from its appraisal', async ({ page, context })
   await expect(page.locator('#shot-species-0')).toHaveValue('Ho-Oh');
   await expect(page.locator('#shot-ivs-0')).toHaveValue('12/14/0');
   await expect(page.locator('#shot-cp-0')).toHaveValue('2705');
+
+  // On narrow phones the fields stay inside the row and show their whole value.
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    const tooWide = await page.locator('#screenshot-form').evaluate((card) => {
+      const right = (el) => el.getBoundingClientRect().right;
+      const row = card.querySelector('.shot-row');
+      const fields = [...row.querySelectorAll('.input')];
+      return [
+        ...(right(row) > right(card) ? ['row'] : []),
+        ...fields.filter((el) => right(el) > right(row) || el.scrollWidth > el.clientWidth).map((el) => el.id),
+      ];
+    });
+    expect(tooWide, `at ${width} pixels`).toEqual([]);
+  }
   await page.locator('#shot-ivs-0').fill('12/14/16');
   await page.getByRole('button', { name: 'Register (1)' }).click();
   await expect(page.locator('.shot-row')).toHaveCount(1); // refused: an IV goes up to 15

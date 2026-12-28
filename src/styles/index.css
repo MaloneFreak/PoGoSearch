@@ -1609,7 +1609,7 @@ button {
 
 .shot-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -1632,8 +1632,13 @@ button {
   accent-color: var(--accent);
 }
 
+/* A phone 360 pixels wide leaves 160 for these fields. */
+.shot-fields .autocomplete-wrap,
 .shot-fields .input {
   min-width: 0;
+}
+
+.shot-fields .input {
   padding: 7px 10px;
 }
 
@@ -1656,17 +1661,23 @@ button {
 
 .shot-numbers {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
 }
 
+/* Wide enough for four digits, or for "15/15/15". Without room for both, one goes below the other. */
 .shot-cp {
   display: flex;
-  flex: 1;
+  flex: 1 1 82px;
   align-items: center;
   gap: 6px;
   min-width: 0;
   font-size: 0.82rem;
   color: var(--text-secondary);
+}
+
+.shot-ivs {
+  flex-basis: 108px;
 }
 
 /* ---------- Trade wish list ---------- */
