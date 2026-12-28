@@ -347,9 +347,8 @@ test('keeps the last raid bosses when the list cannot be downloaded', async ({ p
     localStorage.setItem('pogosearch_raids_v1', JSON.stringify({ ...stored, savedAt: stored.savedAt - 86_400_000 }));
   });
   await page.reload();
-  const failed = page.waitForEvent('requestfailed');
   await openTab(page, 'Raids');
-  await failed;
+  await expect.poll(() => page.evaluate(() => window.raidDownloads)).toBe(1);
   await expect(bosses).toHaveCount(3);
 
   // Without a copy, choosing by name still works.

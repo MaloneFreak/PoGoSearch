@@ -25,11 +25,22 @@ export const RAIDS = [
   raid('Shadow Dialga', '5-Star Raids', 'steel', 'dragon'),
 ];
 
-/** Answers the list of current raids, which comes from another site. `list` null is a failed download. */
+/**
+ * Answers the list of current raids, which comes from another site, on the pages opened from now on.
+ * `list` null is a failed download. Not context.route: in WebKit it misses the requests of a page
+ * that has a service worker, and they reach the real site.
+ */
 export const serveRaids = (context, list) =>
-  context.route('https://raw.githubusercontent.com/**', (route) =>
-    list ? route.fulfill({ json: list, headers: { 'access-control-allow-origin': '*' } }) : route.abort()
-  );
+  context.addInitScript((raids) => {
+    const realFetch = window.fetch;
+    window.raidDownloads = 0;
+    window.fetch = async (url, options) => {
+      if (!String(url).startsWith('https://raw.githubusercontent.com/')) return realFetch(url, options);
+      window.raidDownloads += 1;
+      if (!raids) throw new TypeError('Failed to fetch');
+      return new Response(JSON.stringify(raids));
+    };
+  }, list);
 
 /**
  * Serves the production build to a single test, which can make the server misbehave:
