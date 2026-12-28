@@ -5,8 +5,12 @@ export const PREFS_KEY = 'pogosearch_prefs_v1';
 const SAVED_KEY = 'pogosearch_saved_v1';
 const CSV_KEY = 'pogosearch_csv_v1';
 const DRAFT_KEY = 'pogosearch_draft_v1';
+const TYPED_KEY = 'pogosearch_typed_v1';
 
-/** What the recovery screen clears when the app keeps breaking. Never the saved searches. */
+/**
+ * What the recovery screen clears when the app keeps breaking. Never the saved searches or the
+ * Pokémon the person typed.
+ */
 export const RESET_KEYS = [DRAFT_KEY, CSV_KEY];
 
 function browserLocales(languages) {
@@ -121,6 +125,25 @@ export function saveStoredCsv(payload) {
     return true;
   }
   return safeWrite(CSV_KEY, payload);
+}
+
+/** Pokémon typed in the app, unchecked (see cleanTypedList), or null when there is nothing to read. */
+export function loadTypedPokemon() {
+  return safeRead(TYPED_KEY, null);
+}
+
+export function saveTypedPokemon(list) {
+  keepStorage();
+  return safeWrite(TYPED_KEY, list);
+}
+
+/** Asks the browser not to clear this data when the phone runs out of space. */
+async function keepStorage() {
+  try {
+    if (!(await navigator.storage.persisted())) await navigator.storage.persist();
+  } catch {
+    // the browser decides on its own
+  }
 }
 
 function newSavedId() {

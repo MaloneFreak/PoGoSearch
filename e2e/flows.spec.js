@@ -69,7 +69,7 @@ test('saves a search, loads it later and deletes it', async ({ page }) => {
 });
 
 test('imports a CSV and makes a trade wish list', async ({ page }) => {
-  await openTab(page, 'Pokédex CSV');
+  await openTab(page, 'Collection');
   await page.locator('#csv-file-input').setInputFiles({
     name: 'mine.csv',
     mimeType: 'text/csv',
@@ -84,8 +84,74 @@ test('imports a CSV and makes a trade wish list', async ({ page }) => {
   expect(list).toMatch(/^2-3,5-/); // everything from Kanto but Bulbasaur (1) and Charmander (4)
 
   await page.reload(); // the file stays on the device
-  await openTab(page, 'Pokédex CSV');
+  await openTab(page, 'Collection');
   await expect(page.getByText('mine.csv · 2 rows')).toBeVisible();
+});
+
+test('registers Pokémon by typing', async ({ page }) => {
+  await openTab(page, 'Collection');
+  const species = page.getByLabel('Pokémon', { exact: true });
+  const rows = page.locator('.data-table tbody tr');
+
+  // Step by step: Enter goes on to the CP, and registers from there.
+  await species.fill('pika');
+  await species.press('Enter');
+  await expect(species).toHaveValue('Pikachu');
+  await expect(page.getByLabel('CP', { exact: true })).toBeFocused();
+  await page.keyboard.type('712');
+  await page.keyboard.press('Enter');
+  await expect(rows).toHaveCount(1);
+  await expect(species).toBeFocused();
+
+  // Everything in one line, with a chip.
+  await species.fill('charizard 2889 15/14/13');
+  await page.locator('#register-form').getByRole('button', { name: 'Shiny' }).click();
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(rows.first()).toContainText('Charizard');
+  await expect(rows.first()).toContainText('(15/14/13)');
+  await expect(rows.first()).toContainText('Shiny');
+
+  // Nothing is registered for a name that does not exist.
+  await species.fill('nothing like this 500');
+  await species.press('Enter');
+  await expect(rows).toHaveCount(2);
+  await species.fill('');
+
+  await page.reload();
+  await openTab(page, 'Collection');
+  await expect(rows).toHaveCount(2);
+
+  await rows.first().getByRole('button', { name: 'Edit: Charizard' }).click();
+  await page.getByLabel('CP', { exact: true }).fill('2900');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(rows.first()).toContainText('2900');
+
+  await rows.last().getByRole('button', { name: 'Edit: Pikachu' }).click();
+  await page.locator('#register-form').getByRole('button', { name: 'Delete' }).click();
+  await expect(rows).toHaveCount(1);
+});
+
+test('keeps typed Pokémon when a CSV is imported and removed', async ({ page }) => {
+  await openTab(page, 'Collection');
+  const rows = page.locator('.data-table tbody tr');
+  for (const line of ['eevee 300', 'bulbasaur 842']) {
+    await page.locator('#reg-species').fill(line);
+    await page.locator('#reg-species').press('Enter');
+  }
+  await page.locator('#csv-file-input').setInputFiles({
+    name: 'mine.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Dex,Name,CP\n1,Bulbasaur,842\n4,Charmander,695\n'),
+  });
+  await expect(page.getByText('mine.csv')).toBeVisible();
+  await expect(rows).toHaveCount(3); // Bulbasaur is in both and counts once
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  expect((await download).suggestedFilename()).toBe('pogosearch_collection.csv');
+
+  await page.getByRole('button', { name: 'Remove CSV' }).click();
+  await expect(rows).toHaveCount(2);
 });
 
 test('finds counters for a raid boss', async ({ page }) => {

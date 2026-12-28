@@ -17,8 +17,10 @@ import {
 } from '../core/csvParser.js';
 import { getSpeciesIndex, normalizeText, serializeQuery } from '../core/queryEngine.js';
 import { loadStoredCsv, saveStoredCsv } from '../core/storage.js';
+import { exportCollectionCsv } from '../core/typedPokemon.js';
 import { esc } from './common.js';
 import { icon } from './icons.js';
+import { createRegisterForm } from './registerForm.js';
 import { buildShareUrl, shareNatively } from './shareLink.js';
 
 function downloadText(filename, content) {
@@ -74,7 +76,20 @@ export function createCsvView(ctx) {
       local.mapping = detected.mapping;
       persistCsv();
     }
-    local.collection = normalizeCollection(local.rows, local.mapping, ctx.pokedex);
+  }
+
+  const register = createRegisterForm(ctx, {
+    onChange() {
+      local.selectedRowIds.clear();
+      updateCollection();
+    },
+  });
+  updateCollection();
+
+  /** Joins the CSV with the Pokémon typed in the app. There is no collection while both are empty. */
+  function updateCollection() {
+    const hasAny = local.rows.length > 0 || register.list.length > 0;
+    local.collection = hasAny ? normalizeCollection(local.rows, local.mapping, ctx.pokedex, register.list) : null;
   }
 
   function persistCsv() {
@@ -99,7 +114,7 @@ export function createCsvView(ctx) {
     local.format = detected.format;
     local.mapping = detected.mapping;
     local.manualMapping = false;
-    local.collection = normalizeCollection(local.rows, local.mapping, ctx.pokedex);
+    updateCollection();
     local.selectedRowIds.clear();
     local.page = 0;
     if (!persistCsv()) ctx.toast(t(ctx.prefs.uiLang, 'csv.notPersisted'));
@@ -112,7 +127,7 @@ export function createCsvView(ctx) {
     local.format = '';
     local.mapping = {};
     local.manualMapping = false;
-    local.collection = null;
+    updateCollection();
     local.selectedRowIds.clear();
     local.page = 0;
     local.error = '';
@@ -209,6 +224,12 @@ export function createCsvView(ctx) {
       </section>`;
   }
 
+  /** Only Pokémon typed in the app can be edited. */
+  function renderEditButton(entry, uiLang) {
+    const label = esc(`${t(uiLang, 'csv.register.edit')}: ${getDisplayName(entry, uiLang)}`);
+    return `<button type="button" class="icon-btn row-edit" data-action="edit-typed" data-id="${entry.typedId}" title="${label}" aria-label="${label}">${icon('edit', 14)}</button>`;
+  }
+
   function render(container) {
     const uiLang = ctx.prefs.uiLang;
     const gameLang = ctx.prefs.searchLang;
@@ -218,6 +239,7 @@ export function createCsvView(ctx) {
         <h2 class="section-title">${esc(t(uiLang, 'csv.title'))}</h2>
         <p class="section-sub">${esc(t(uiLang, 'csv.subtitle'))}</p>
       </div>
+      ${register.render()}
       ${
         local.collection
           ? renderWishCard(uiLang)
@@ -233,7 +255,7 @@ export function createCsvView(ctx) {
           <button type="button" class="btn" data-action="load-demo">${icon('sparkles', 16)}<span>${esc(t(uiLang, 'csv.loadDemo'))}</span></button>
           <button type="button" class="btn btn-sm" data-action="dl-simple">${icon('download', 14)}<span>${esc(t(uiLang, 'csv.dlSimple'))}</span></button>
           <button type="button" class="btn btn-sm" data-action="dl-genie">${icon('download', 14)}<span>${esc(t(uiLang, 'csv.dlGenie'))}</span></button>
-          ${local.collection ? `<button type="button" class="btn btn-danger btn-sm" data-action="clear-csv">${icon('trash', 14)}<span>${esc(t(uiLang, 'csv.clearData'))}</span></button>` : ''}
+          ${local.rows.length ? `<button type="button" class="btn btn-danger btn-sm" data-action="clear-csv">${icon('trash', 14)}<span>${esc(t(uiLang, 'csv.clearData'))}</span></button>` : ''}
         </div>
         ${local.error ? `<div class="warn-banner" style="margin-top:12px;justify-content:center;">${icon('warning', 16)}<span>${esc(t(uiLang, `csv.${local.error}`))}</span></div>` : ''}
       </div>
@@ -262,7 +284,7 @@ export function createCsvView(ctx) {
       const sliceStart = local.page * PAGE_SIZE;
       const pageRows = filtered.slice(sliceStart, sliceStart + PAGE_SIZE);
 
-      body += `
+      const filePanel = `
         <div class="panel-card">
           <div class="row-inline" style="justify-content:space-between;">
             <div class="row-inline">
@@ -293,7 +315,10 @@ export function createCsvView(ctx) {
                 </div>`
               : ''
           }
-        </div>
+        </div>`;
+
+      body += `
+        ${local.rows.length ? filePanel : ''}
 
         <div class="kpi-strip">
           <div class="kpi-card"><div class="kpi-val">${st.totalRows}</div><div class="kpi-lbl">${esc(t(uiLang, 'csv.stats.entries'))}</div></div>
@@ -375,6 +400,7 @@ export function createCsvView(ctx) {
               <input id="csv-tbl-search" class="input" type="search" placeholder="${esc(t(uiLang, 'csv.searchRowsPlaceholder'))}" value="${esc(local.tableSearch)}" />
             </div>
             <button type="button" class="btn btn-sm" data-action="select-visible">${esc(t(uiLang, 'csv.selectVisible'))}</button>
+            <button type="button" class="btn btn-sm" data-action="export-csv">${icon('download', 14)}<span>${esc(t(uiLang, 'csv.exportCsv'))}</span></button>
             ${
               local.selectedRowIds.size > 0
                 ? `<button type="button" class="btn btn-sm" data-action="clear-sel">${esc(t(uiLang, 'csv.clearSelection'))} (${local.selectedRowIds.size})</button>
@@ -417,7 +443,7 @@ export function createCsvView(ctx) {
                           return `<tr>
                             <td><input type="checkbox" data-sel-row="${e.rowIdx}" aria-label="${esc(getDisplayName(e, uiLang))}" ${checked ? 'checked' : ''} /></td>
                             <td style="font-family:var(--font-mono);">#${e.dex || '?'}</td>
-                            <td><strong>${esc(getDisplayName(e, uiLang))}</strong>${e.nickname ? ` <span style="color:var(--text-muted);font-size:0.78rem;">(${esc(e.nickname)})</span>` : ''}</td>
+                            <td><strong>${esc(getDisplayName(e, uiLang))}</strong>${e.nickname ? ` <span style="color:var(--text-muted);font-size:0.78rem;">(${esc(e.nickname)})</span>` : ''}${e.typedId ? renderEditButton(e, uiLang) : ''}</td>
                             <td style="font-family:var(--font-mono);">${e.cp || '—'}</td>
                             <td style="font-family:var(--font-mono);">${esc(ivTxt)}</td>
                             <td><div class="row-inline" style="gap:4px;">${badges.join('') || '<span class="badge badge-teal">OK</span>'}</div></td>
@@ -444,6 +470,11 @@ export function createCsvView(ctx) {
     }
 
     container.innerHTML = body;
+
+    register.bind(container, (focusId) => {
+      render(container);
+      if (focusId) container.querySelector(`#${focusId}`)?.focus();
+    });
 
     // File picker & drag/drop
     const fileInput = container.querySelector('#csv-file-input');
@@ -484,7 +515,7 @@ export function createCsvView(ctx) {
       sel.addEventListener('change', () => {
         local.mapping[sel.dataset.mapField] = Number(sel.value);
         local.manualMapping = true;
-        local.collection = normalizeCollection(local.rows, local.mapping, ctx.pokedex);
+        updateCollection();
         persistCsv();
         render(container);
       });
@@ -556,6 +587,12 @@ export function createCsvView(ctx) {
           downloadText(`pogosearch_pokedex_template_${uiLang}.csv`, getTemplateCSV('simple', uiLang));
         } else if (act === 'dl-genie') {
           downloadText('pogosearch_pokegenie_sample.csv', getTemplateCSV('pokegenie', uiLang));
+        } else if (act === 'edit-typed') {
+          register.startEdit(Number(el.dataset.id));
+          render(container);
+          container.querySelector('#register-form').scrollIntoView({ block: 'center' });
+        } else if (act === 'export-csv') {
+          downloadText('pogosearch_collection.csv', `\uFEFF${exportCollectionCsv(local.collection.entries, uiLang)}`); // the mark tells Excel it is UTF-8
         } else if (act === 'clear-csv') {
           clearCsv();
           render(container);

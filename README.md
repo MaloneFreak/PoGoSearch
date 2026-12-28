@@ -27,11 +27,14 @@ Filter chips have three states. The first tap includes the filter, the second ex
 
 The search you are building is kept in the browser, so it is still there if your phone closes the page while you are in the game.
 
-### CSV import
+### Collection
 
-You can import a Pokédex or collection export and generate searches from it. The file is processed in your browser and stays on your device.
+Register your Pokémon in the app, import them from a file, or do both. Everything is processed in your browser and stays on your device.
 
-- Detects PokeGenie, Calcy IV and simple Pokédex files separated by comma, semicolon or tab, including files with a UTF-8 BOM
+- Register by typing: name or Pokédex number, CP, IVs, and whether it is shiny, lucky, shadow or purified. Only the name is required. One line such as `pikachu 712 15/14/13` fills in everything, and there is no limit on how many you register
+- Typed Pokémon add to the imported file and stay when you import a newer one. A Pokémon that is in both counts once
+- Edit or delete what you typed, and export the whole collection as CSV. Keep that file as a backup: Safari can clear the data of a site that is not installed as an app after a week without visits
+- Import: detects PokeGenie, Calcy IV and simple Pokédex files separated by comma, semicolon or tab, including files with a UTF-8 BOM
 - Manual column mapping for other layouts
 - Downloadable templates and a sample file to try it out
 - Trade wish list: a search with the species (or shinies) you are missing, for a friend to paste in their own game and see what they can give you. It is written in the friend's game language and leaves out what cannot be traded. You can send it as text or as a link.
@@ -93,9 +96,9 @@ The browser tests need a one-time `npx playwright install chromium webkit`. They
 
 The only runtime dependency is [uqr](https://github.com/unjs/uqr), which draws the QR code. The main folders are:
 
-- `src/core`: query engine (builds, parses and translates strings), CSV parser, share links, raid counters and local storage
+- `src/core`: query engine (builds, parses and translates strings), CSV parser, typed Pokémon, share links, raid counters and local storage
 - `src/data`: search keywords per language, interface text, presets, type chart and the Pokédex
-- `src/ui`: the five screens (builder, CSV import, raid counters, presets, saved searches), dialogs and the install guide
+- `src/ui`: the five screens (builder, collection, raid counters, presets, saved searches), dialogs and the install guide
 - `tests`: unit tests. `e2e`: browser tests of the main flows, including offline, weak signal and the recovery screen
 - `src/recovery.js`: the screen shown when the app cannot start or part of it breaks. `scripts/recoveryPlugin.mjs` puts it inside `index.html`, so it works even when the app's script does not load
 - `scripts/serviceWorkerPlugin.mjs`: writes `dist/sw.js` at build time, with the files needed offline and a cache version that changes when they do. The manifest and the icons stay out of the cache, because the browser needs them fresh to install the app. The page comes from the network, or from the cache when there is no answer in 2 seconds
