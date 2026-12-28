@@ -21,6 +21,7 @@ import { exportCollectionCsv } from '../core/typedPokemon.js';
 import { esc } from './common.js';
 import { icon } from './icons.js';
 import { createRegisterForm } from './registerForm.js';
+import { createScreenshotForm } from './screenshotForm.js';
 import { buildShareUrl, shareNatively } from './shareLink.js';
 
 function downloadText(filename, content) {
@@ -83,6 +84,10 @@ export function createCsvView(ctx) {
       local.selectedRowIds.clear();
       updateCollection();
     },
+  });
+  const screenshots = createScreenshotForm(ctx, {
+    getEntries: () => local.collection?.entries ?? [],
+    onAdd: register.addAll,
   });
   updateCollection();
 
@@ -240,6 +245,7 @@ export function createCsvView(ctx) {
         <p class="section-sub">${esc(t(uiLang, 'csv.subtitle'))}</p>
       </div>
       ${register.render()}
+      ${screenshots.render()}
       ${
         local.collection
           ? renderWishCard(uiLang)
@@ -471,10 +477,12 @@ export function createCsvView(ctx) {
 
     container.innerHTML = body;
 
-    register.bind(container, (focusId) => {
+    const redraw = (focusId) => {
       render(container);
       if (focusId) container.querySelector(`#${focusId}`)?.focus();
-    });
+    };
+    register.bind(container, redraw);
+    screenshots.bind(container, redraw);
 
     // File picker & drag/drop
     const fileInput = container.querySelector('#csv-file-input');

@@ -12,10 +12,10 @@ function renderOptions(text, pokedex, uiLang) {
 }
 
 /** Text field that suggests species while the person types, in any language or by number. */
-export function renderSpeciesPicker({ id, text, open, placeholder, pokedex, uiLang, cleanText = (v) => v }) {
+export function renderSpeciesPicker({ id, text, open, placeholder, label = '', pokedex, uiLang, cleanText = (v) => v }) {
   const options = open ? renderOptions(cleanText(text), pokedex, uiLang) : '';
   return `<div class="autocomplete-wrap">
-    <input id="${id}" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(placeholder)}" value="${esc(text)}" />
+    <input id="${id}" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(placeholder)}" ${label ? `aria-label="${esc(label)}"` : ''} value="${esc(text)}" />
     <div class="ac-list" id="${id}-list" ${options ? '' : 'hidden'}>${options}</div>
   </div>`;
 }

@@ -51,6 +51,26 @@ export function putTyped(list, typed) {
 }
 
 /**
+ * Registers several at once, on top and in the same order. One with IVs completes the entry with the
+ * same species and CP that has none, instead of adding a second one.
+ */
+export function putTypedList(list, typedList) {
+  let result = list;
+  for (const typed of [...typedList].reverse()) {
+    const incomplete = hasIvs(typed) && typed.cp ? result.find((item) => item.dex === typed.dex && item.cp === typed.cp && !hasIvs(item)) : null;
+    result = putTyped(result, incomplete ? { ...incomplete, ...typed, id: incomplete.id } : typed);
+  }
+  return result;
+}
+
+/** Reads IVs typed as "15/14/13". Null when they are not three numbers up to 15. */
+export function parseIvs(text) {
+  const match = /^\s*(\d{1,2})[\s/.-]+(\d{1,2})[\s/.-]+(\d{1,2})\s*$/.exec(text);
+  const [atk, def, sta] = (match ?? []).slice(1).map(Number);
+  return match && Math.max(atk, def, sta) <= MAX_IV ? { atk, def, sta } : null;
+}
+
+/**
  * Splits a line typed in one go: "pikachu 712 15/14/13" or "25 712 15 14 13".
  * Without numbers after the species, the whole text is the species.
  */
@@ -69,8 +89,8 @@ export function findTypedSpecies(text, pokedex) {
   return byName.get(query) ?? byId.get(Number(query)) ?? searchSpecies(query, pokedex, 1)[0] ?? null;
 }
 
-const hasIvs = (entry) => IVS.every((key) => entry[key] !== null);
-const mayShareIvs = (a, b) => !hasIvs(a) || !hasIvs(b) || IVS.every((key) => a[key] === b[key]);
+export const hasIvs = (entry) => IVS.every((key) => entry[key] !== null && entry[key] !== undefined);
+export const mayShareIvs = (a, b) => !hasIvs(a) || !hasIvs(b) || IVS.every((key) => a[key] === b[key]);
 
 /** Collection entry for a typed Pokémon, in the same shape as a row of the CSV. */
 function toEntry(typed, byId) {
