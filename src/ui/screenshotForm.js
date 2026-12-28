@@ -1,7 +1,8 @@
 import { t } from '../data/i18n.js';
+import { LANG_LABELS } from '../data/keywords.js';
 import { getSpeciesIndex, getSpeciesName } from '../core/queryEngine.js';
 import { findCpDigits, findNicknameIvs, readAppraisalBars, readPokemonScreen, splitNicknameIvs } from '../core/appraisalReader.js';
-import { cleanReadName, findKnown, joinScreenshots, matchNameStart, readStorageScreenshot } from '../core/screenshotReader.js';
+import { cleanReadName, detectGameLang, findKnown, joinScreenshots, matchNameStart, readStorageScreenshot } from '../core/screenshotReader.js';
 import { MAX_CP, cleanTyped, findTypedSpecies, hasIvs, parseIvs } from '../core/typedPokemon.js';
 import { esc } from './common.js';
 import { icon } from './icons.js';
@@ -34,7 +35,8 @@ async function readNickname(reader, image, item, pokedex) {
   const species = matchNameStart(name, pokedex);
   const ivs = confidence >= 60 ? splitNicknameIvs(text, circles.digits) : null;
   return {
-    ...(species ? { dex: species.id } : { dex: null, name: cleanReadName(name) || item.name }),
+    dex: species?.id ?? null,
+    name: cleanReadName(name) || item.name,
     ...(ivs ?? { unsure: true }),
     showsIvs: true,
   };
@@ -66,11 +68,10 @@ async function readScreenshot(reader, file, pokedex) {
  * @param {(typed: object[]) => void} onAdd receives the Pokémon that the person confirmed
  */
 export function createScreenshotForm(ctx, { getEntries, onAdd }) {
-  const local = { reading: null, rows: [], shots: 0, error: '' };
+  const local = { reading: null, rows: [], shots: 0, newLang: '', error: '' };
 
   async function readFiles(files) {
-    const ui = () => ctx.prefs.uiLang;
-    Object.assign(local, { reading: { done: 0, total: files.length }, rows: [], shots: files.length, error: '' });
+    Object.assign(local, { reading: { done: 0, total: files.length }, rows: [], shots: files.length, newLang: '', error: '' });
     ctx.renderSoon();
     let reader;
     try {
@@ -82,11 +83,17 @@ export function createScreenshotForm(ctx, { getEntries, onAdd }) {
         ctx.renderSoon();
       }
       const items = joinScreenshots(shots);
+      // The screenshots show the language of the game. One that the person chose here stays.
+      const lang = detectGameLang(items, ctx.pokedex);
+      if (lang && lang !== ctx.prefs.searchLang && ctx.prefs.syncLang) {
+        ctx.setGameLang(lang);
+        local.newLang = lang;
+      }
       const known = findKnown(items, getEntries());
       const { byId } = getSpeciesIndex(ctx.pokedex);
       local.rows = items.map((item, i) => ({
         picture: item.picture,
-        text: item.dex ? getSpeciesName(byId.get(item.dex), ui()) : item.name,
+        text: item.dex ? getSpeciesName(byId.get(item.dex), ctx.prefs.searchLang) : item.name,
         cp: String(item.cp ?? ''),
         // IVs only have a field when the screenshot can show them. The storage list does not.
         ivs: hasIvs(item) ? `${item.atk}/${item.def}/${item.sta}` : item.showsIvs ? '' : null,
@@ -121,7 +128,7 @@ export function createScreenshotForm(ctx, { getEntries, onAdd }) {
           label: t(ui, 'csv.register.species'),
           placeholder: t(ui, 'csv.register.species'),
           pokedex: ctx.pokedex,
-          uiLang: ui,
+          nameLang: ctx.prefs.searchLang,
         })}
         <div class="shot-numbers">
         <label class="shot-cp"><span>${esc(t(ui, 'csv.colCp'))}</span>
@@ -138,7 +145,7 @@ export function createScreenshotForm(ctx, { getEntries, onAdd }) {
 
   function render() {
     const ui = ctx.prefs.uiLang;
-    const { reading, rows, shots, error } = local;
+    const { reading, rows, shots, newLang, error } = local;
     const count = rows.filter((row) => row.use).length;
     let body;
     if (reading) {
@@ -146,6 +153,7 @@ export function createScreenshotForm(ctx, { getEntries, onAdd }) {
         <progress max="${reading.total}" value="${reading.done}" aria-label="${esc(t(ui, 'csv.shots.title'))}"></progress>`;
     } else if (rows.length) {
       body = `<p class="shot-status">${esc(t(ui, 'csv.shots.found', { n: rows.length, shots }))}</p>
+        ${newLang === ctx.prefs.searchLang ? `<p class="field-hint">${esc(t(ui, 'csv.shots.gameLang', { lang: LANG_LABELS[newLang] }))}</p>` : ''}
         <div class="row-inline">
           <button type="button" class="btn btn-primary" data-shot-add ${count ? '' : 'disabled'}>${icon('plus', 15)}<span>${esc(t(ui, 'csv.shots.add', { n: count }))}</span></button>
           <button type="button" class="btn" data-shot-discard>${esc(t(ui, 'console.cancel'))}</button>
@@ -175,13 +183,13 @@ export function createScreenshotForm(ctx, { getEntries, onAdd }) {
 
     local.rows.forEach((row, i) => {
       const setSpecies = (species) => {
-        Object.assign(row, { text: getSpeciesName(species, ui), open: false, use: true, known: false });
+        Object.assign(row, { text: getSpeciesName(species, ctx.prefs.searchLang), open: false, use: true, known: false });
         redraw(`shot-cp-${i}`);
       };
       bindSpeciesPicker(form, {
         id: `shot-species-${i}`,
         pokedex: ctx.pokedex,
-        uiLang: ui,
+        nameLang: ctx.prefs.searchLang,
         onInput(text) {
           row.text = text;
         },

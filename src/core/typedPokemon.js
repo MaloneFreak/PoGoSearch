@@ -162,11 +162,11 @@ function csvCell(value) {
 }
 
 /** The whole collection as a CSV that this app, a spreadsheet and similar tools can read. */
-export function exportCollectionCsv(entries, uiLang = 'en') {
+export function exportCollectionCsv(entries, nameLang = 'en') {
   const yes = (value) => (value ? 'yes' : 'no');
   const lines = entries.map((e) =>
     [
-      e.dex, e.species ? getSpeciesName(e.species, uiLang) : e.nameEn, e.form, e.cp, e.atk, e.def, e.sta,
+      e.dex, e.species ? getSpeciesName(e.species, nameLang) : e.nameEn, e.form, e.cp, e.atk, e.def, e.sta,
       yes(e.caught), yes(e.shiny), yes(e.lucky), yes(e.shadow), yes(e.purified), yes(e.favorite),
     ].map(csvCell).join(',')
   );

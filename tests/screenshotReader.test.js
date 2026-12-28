@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import pokedex from '../src/data/pokedex.json';
-import { cleanReadName, findKnown, joinScreenshots, matchNameStart, matchReadName, readCp, readStorageScreenshot } from '../src/core/screenshotReader.js';
+import { cleanReadName, detectGameLang, findKnown, joinScreenshots, matchNameStart, matchReadName, readCp, readStorageScreenshot } from '../src/core/screenshotReader.js';
 
 const WIDTH = 900;
 const word = (text, x, y, height = 30) => ({ text, x0: x - text.length * 8, x1: x + text.length * 8, y0: y, y1: y + height });
@@ -60,6 +60,24 @@ describe('matching the name', () => {
   it('finds every species by its own name, except the two Nidoran', () => {
     const missed = pokedex.filter((sp) => nameOf(sp.en) !== sp.en).map((sp) => sp.en);
     expect(missed).toEqual(['Nidoran♀', 'Nidoran♂']);
+  });
+});
+
+describe('game language of the screenshots', () => {
+  const langOf = (...names) => detectGameLang(names.map((name) => ({ dex: matchReadName(name, pokedex)?.id ?? null, name })), pokedex);
+
+  it('comes from the names that only exist in one language', () => {
+    expect(langOf('Pikachu', 'Relaxo', 'Mewtu')).toBe('de');
+    expect(langOf('Letarking')).toBe('de');
+    expect(detectGameLang([{ dex: 289, name: 'Letark' }], pokedex)).toBe('de'); // cut by Poke Genie
+    expect(langOf('Relaxo', 'Glurak', 'Snorlax')).toBe('de'); // one nickname in English
+  });
+
+  it('stays open when the names fit several languages, or when there are none', () => {
+    expect(langOf('Snorlax', 'Charizard')).toBeNull();
+    expect(langOf('Pikachu')).toBeNull();
+    expect(langOf('My buddy')).toBeNull();
+    expect(langOf()).toBeNull();
   });
 });
 

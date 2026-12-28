@@ -231,7 +231,7 @@ export function createCsvView(ctx) {
 
   /** Only Pokémon typed in the app can be edited. */
   function renderEditButton(entry, uiLang) {
-    const label = esc(`${t(uiLang, 'csv.register.edit')}: ${getDisplayName(entry, uiLang)}`);
+    const label = esc(`${t(uiLang, 'csv.register.edit')}: ${getDisplayName(entry, ctx.prefs.searchLang)}`);
     return `<button type="button" class="icon-btn row-edit" data-action="edit-typed" data-id="${entry.typedId}" title="${label}" aria-label="${label}">${icon('edit', 14)}</button>`;
   }
 
@@ -447,9 +447,9 @@ export function createCsvView(ctx) {
                           if (e.purified) badges.push(`<span class="badge badge-blue">${esc(t(uiLang, 'keywords.purified'))}</span>`);
                           if (!e.caught) badges.push(`<span class="badge">${esc(t(uiLang, 'csv.filterMissing'))}</span>`);
                           return `<tr>
-                            <td><input type="checkbox" data-sel-row="${e.rowIdx}" aria-label="${esc(getDisplayName(e, uiLang))}" ${checked ? 'checked' : ''} /></td>
+                            <td><input type="checkbox" data-sel-row="${e.rowIdx}" aria-label="${esc(getDisplayName(e, gameLang))}" ${checked ? 'checked' : ''} /></td>
                             <td style="font-family:var(--font-mono);">#${e.dex || '?'}</td>
-                            <td><strong>${esc(getDisplayName(e, uiLang))}</strong>${e.nickname ? ` <span style="color:var(--text-muted);font-size:0.78rem;">(${esc(e.nickname)})</span>` : ''}${e.typedId ? renderEditButton(e, uiLang) : ''}</td>
+                            <td><strong>${esc(getDisplayName(e, gameLang))}</strong>${e.nickname ? ` <span style="color:var(--text-muted);font-size:0.78rem;">(${esc(e.nickname)})</span>` : ''}${e.typedId ? renderEditButton(e, uiLang) : ''}</td>
                             <td style="font-family:var(--font-mono);">${e.cp || '—'}</td>
                             <td style="font-family:var(--font-mono);">${esc(ivTxt)}</td>
                             <td><div class="row-inline" style="gap:4px;">${badges.join('') || '<span class="badge badge-teal">OK</span>'}</div></td>
@@ -600,7 +600,7 @@ export function createCsvView(ctx) {
           render(container);
           container.querySelector('#register-form').scrollIntoView({ block: 'center' });
         } else if (act === 'export-csv') {
-          downloadText('pogosearch_collection.csv', `\uFEFF${exportCollectionCsv(local.collection.entries, uiLang)}`); // the mark tells Excel it is UTF-8
+          downloadText('pogosearch_collection.csv', `\uFEFF${exportCollectionCsv(local.collection.entries, gameLang)}`); // the mark tells Excel it is UTF-8
         } else if (act === 'clear-csv') {
           clearCsv();
           render(container);

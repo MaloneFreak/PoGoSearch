@@ -541,7 +541,7 @@ export function createBuilderView(ctx) {
               open: local.acOpen,
               placeholder: t(uiLang, 'builder.species.searchPlaceholder'),
               pokedex: ctx.pokedex,
-              uiLang,
+              nameLang: ctx.prefs.searchLang,
             })}
             <button type="button" class="btn btn-primary btn-sm" data-action="add-species">${icon('plus', 15)}<span>${esc(
               t(uiLang, 'builder.species.addSpecies')
@@ -1062,7 +1062,7 @@ export function createBuilderView(ctx) {
     bindSpeciesPicker(container, {
       id: 'sp-input',
       pokedex: ctx.pokedex,
-      uiLang,
+      nameLang: ctx.prefs.searchLang,
       onInput(text) {
         local.speciesQuery = text;
         local.acOpen = text.trim().length > 0;

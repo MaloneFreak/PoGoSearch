@@ -629,8 +629,8 @@ export function buildSelectedRowsQuery(selectedEntries, pokedex, { mode = 'dex' 
   return { mode: 'storage', clauses: [{ terms: dexTerms }] };
 }
 
-export function getDisplayName(entry, uiLang) {
-  return entry.species ? getSpeciesName(entry.species, uiLang) : entry.nameEn;
+export function getDisplayName(entry, nameLang) {
+  return entry.species ? getSpeciesName(entry.species, nameLang) : entry.nameEn;
 }
 
 export const SAMPLE_POKEDEX_CSV = `Dex,Name,CP,Atk IV,Def IV,Sta IV,Caught,Shiny,Lucky,Shadow,Favorite

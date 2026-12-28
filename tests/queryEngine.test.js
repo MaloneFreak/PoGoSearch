@@ -180,6 +180,7 @@ describe('queryEngine — species names in every language', () => {
     const [charizard] = searchSpecies('glurak', pokedex);
     expect(getSpeciesLabel(charizard, 'pt', 'glurak')).toBe('Charizard · Glurak');
     expect(getSpeciesLabel(charizard, 'pt', 'chari')).toBe('Charizard');
+    expect(getSpeciesLabel(charizard, 'de', 'chari')).toBe('Glurak · Charizard');
   });
 });
 

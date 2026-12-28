@@ -1,4 +1,5 @@
-import { getSpeciesIndex, normalizeText } from './queryEngine.js';
+import { SUPPORTED_LANGS } from '../data/keywords.js';
+import { getSpeciesIndex, getSpeciesName, normalizeText } from './queryEngine.js';
 import { MAX_CP, hasIvs, mayShareIvs } from './typedPokemon.js';
 
 // Turns the words that the text reader finds in a screenshot of the Pokémon storage into Pokémon.
@@ -103,6 +104,28 @@ export function matchReadName(text, pokedex) {
     else if (distance === bestDistance && best !== species) best = null;
   }
   return bestDistance <= limit ? best : null;
+}
+
+/**
+ * Game language that the names in the screenshots are written in. Null when the names fit more than
+ * one, as most do in English, Portuguese and Spanish.
+ * @param {{ dex: number | null, name: string }[]} items
+ */
+export function detectGameLang(items, pokedex) {
+  const { byId } = getSpeciesIndex(pokedex);
+  const votes = new Map(SUPPORTED_LANGS.map((lang) => [lang, 0]));
+  for (const { dex, name } of items) {
+    const read = lettersOf(name);
+    if (!dex || !read) continue;
+    for (const lang of SUPPORTED_LANGS) {
+      const full = lettersOf(getSpeciesName(byId.get(dex), lang));
+      // Poke Genie cuts names to six letters.
+      if (read === full || (read.length >= 5 && full.startsWith(read))) votes.set(lang, votes.get(lang) + 1);
+    }
+  }
+  const most = Math.max(...votes.values());
+  const winners = SUPPORTED_LANGS.filter((lang) => votes.get(lang) === most);
+  return winners.length === 1 ? winners[0] : null;
 }
 
 const centerX = (box) => (box.x0 + box.x1) / 2;
