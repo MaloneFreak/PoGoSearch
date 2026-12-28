@@ -43,7 +43,9 @@ Register your Pokémon in the app, import them from a file, or do both. Everythi
 
 ### Raid counters
 
-Choose the raid boss, and the form if it has one. The app looks up its types, works out the weaknesses with the Pokémon GO type chart, and writes a search for your Pokémon with super effective fast and charged attacks. You can leave out attack types, set a minimum CP, and hide Pokémon weak to the boss.
+The screen lists the bosses in the game right now, with tier 5 and Mega first: tap one to get its counters. The list comes from [LeekDuck](https://leekduck.com/boss/), collected by [ScrapedDuck](https://github.com/bigfoott/ScrapedDuck). It updates when you open the screen and the copy on your device is over 30 minutes old, and the last copy stays available offline. Their terms require credit to both, no ads and no paywall, so keep that in mind if you fork this project.
+
+For any other boss, choose it by name, and the form if it has one. The app looks up its types, works out the weaknesses with the Pokémon GO type chart, and writes a search for your Pokémon with super effective fast and charged attacks. You can leave out attack types, set a minimum CP, and hide Pokémon weak to the boss.
 
 ### Presets and translator
 
@@ -97,7 +99,7 @@ The browser tests need a one-time `npx playwright install chromium webkit`. They
 
 The only runtime dependency is [uqr](https://github.com/unjs/uqr), which draws the QR code. The main folders are:
 
-- `src/core`: query engine (builds, parses and translates strings), CSV parser, typed Pokémon, share links, raid counters and local storage
+- `src/core`: query engine (builds, parses and translates strings), CSV parser, typed Pokémon, share links, raid counters, current raid bosses and local storage
 - `src/data`: search keywords per language, interface text, presets, type chart and the Pokédex
 - `src/ui`: the five screens (builder, collection, raid counters, presets, saved searches), dialogs and the install guide
 - `tests`: unit tests. `e2e`: browser tests of the main flows, including offline, weak signal and the recovery screen

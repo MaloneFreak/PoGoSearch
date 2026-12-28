@@ -6,12 +6,13 @@ const SAVED_KEY = 'pogosearch_saved_v1';
 const CSV_KEY = 'pogosearch_csv_v1';
 const DRAFT_KEY = 'pogosearch_draft_v1';
 const TYPED_KEY = 'pogosearch_typed_v1';
+const RAIDS_KEY = 'pogosearch_raids_v1';
 
 /**
  * What the recovery screen clears when the app keeps breaking. Never the saved searches or the
  * Pokémon the person typed.
  */
-export const RESET_KEYS = [DRAFT_KEY, CSV_KEY];
+export const RESET_KEYS = [DRAFT_KEY, CSV_KEY, RAIDS_KEY];
 
 function browserLocales(languages) {
   if (Array.isArray(languages)) return languages;
@@ -144,6 +145,16 @@ async function keepStorage() {
   } catch {
     // the browser decides on its own
   }
+}
+
+/** Last raid list downloaded, to show without internet: { list, savedAt } or null. */
+export function loadRaidList() {
+  const stored = safeRead(RAIDS_KEY, null);
+  return Number.isFinite(stored?.savedAt) ? stored : null;
+}
+
+export function saveRaidList(list, savedAt) {
+  return safeWrite(RAIDS_KEY, { list, savedAt });
 }
 
 function newSavedId() {

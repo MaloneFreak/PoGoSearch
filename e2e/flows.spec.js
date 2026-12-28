@@ -1,4 +1,4 @@
-import { consoleButton, copied, expect, openTab, search, setSearch, test } from './fixtures.js';
+import { consoleButton, copied, expect, openTab, RAIDS, search, serveRaids, setSearch, test } from './fixtures.js';
 
 test.beforeEach(({ page }) => page.goto('/'));
 
@@ -306,6 +306,68 @@ test('finds counters for a raid boss', async ({ page }) => {
   await page.getByRole('button', { name: 'Rayquaza #384' }).click();
   await page.locator('.raid-grid [data-action="open"]').click();
   await expect(search(page)).toHaveText(/@1ice/i); // Dragon and Flying: Ice hits hardest
+});
+
+test('picks one of the current raid bosses', async ({ page }) => {
+  await openTab(page, 'Raids');
+  const now = page.getByRole('region', { name: 'Current bosses' });
+  const bosses = page.locator('[data-action="current-boss"]');
+  await expect(bosses).toHaveText(['Lugia', 'Dialga (Shadow)', 'Charizard (Mega X)']);
+  await expect(now.getByRole('link', { name: 'LeekDuck' })).toBeVisible();
+  await expect(now.getByRole('link', { name: 'ScrapedDuck' })).toBeVisible();
+
+  await bosses.filter({ hasText: 'Charizard' }).click();
+  await expect(bosses.filter({ hasText: 'Charizard' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Raid boss')).toHaveValue('Charizard');
+  await expect(page.locator('[data-action="form"][data-form="mega-x"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#raid-result .smart-preview')).toHaveText(/@1ground/);
+  await expect(page.locator('#raid-result .smart-preview')).toBeInViewport();
+
+  await now.getByRole('button', { name: 'Show the other tiers (2)' }).click();
+  await expect(bosses).toHaveCount(5);
+  await expect(bosses.last()).toHaveText('Dedenne');
+
+  // Names follow the game, the rest follows the menus.
+  await consoleButton(page, 'DE').click();
+  await page.locator('#ui-lang-select').selectOption('pt');
+  await expect(bosses.nth(2)).toHaveText('Glurak (Mega X)');
+  await expect(bosses.nth(3)).toHaveText('Lapras (Sombroso)');
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    const card = page.locator('.raid-now');
+    expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth), `at ${width} pixels`).toBe(true);
+  }
+});
+
+test('keeps the last raid bosses when the list cannot be downloaded', async ({ page, context }) => {
+  const bosses = page.locator('[data-action="current-boss"]');
+  await openTab(page, 'Raids');
+  await expect(bosses).toHaveCount(3);
+
+  await serveRaids(context, null);
+  await page.evaluate(() => {
+    const stored = JSON.parse(localStorage.getItem('pogosearch_raids_v1'));
+    localStorage.setItem('pogosearch_raids_v1', JSON.stringify({ ...stored, savedAt: stored.savedAt - 86_400_000 }));
+  });
+  await page.reload();
+  await openTab(page, 'Raids');
+  await expect.poll(() => page.evaluate(() => window.raidDownloads)).toBe(1);
+  await expect(bosses).toHaveCount(3);
+
+  // Without a copy, choosing by name still works.
+  await page.evaluate(() => localStorage.removeItem('pogosearch_raids_v1'));
+  await page.reload();
+  await openTab(page, 'Raids');
+  await expect(page.getByText('Could not load the current bosses')).toBeVisible();
+  await page.getByLabel('Raid boss').fill('Rayquaza');
+  await page.getByLabel('Raid boss').press('Enter');
+  await expect(page.locator('#raid-result .smart-preview')).toHaveText(/@1ice/);
+
+  // An old copy gives way to the new list.
+  await serveRaids(context, RAIDS.slice(0, 3));
+  await page.reload();
+  await openTab(page, 'Raids');
+  await expect(bosses).toHaveText(['Lugia']);
 });
 
 test('loads a preset and translates a search', async ({ page }) => {
