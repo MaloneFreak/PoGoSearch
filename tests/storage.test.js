@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { createSavedItem, detectDefaultLang, gameLangFor, loadPrefs, validateImportedSaved } from '../src/core/storage.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PRESETS } from '../src/data/presets.js';
+import { createSavedItem, detectDefaultLang, gameLangFor, loadDraft, loadPrefs, saveDraft, validateImportedSaved } from '../src/core/storage.js';
 
 describe('storage — browser language auto-detection', () => {
   it('picks PT, DE, or EN from browser locale lists', () => {
@@ -56,6 +57,63 @@ describe('storage — saved searches', () => {
     const item = createSavedItem({ name: 'n'.repeat(500), notes: 'x'.repeat(900), state });
     expect(item.name).toHaveLength(120);
     expect(item.notes).toHaveLength(400);
+  });
+});
+
+describe('storage — search in progress', () => {
+  const draftOf = (key) => ({ mode: 'storage', clauses: [{ terms: [{ kind: 'keyword', key, negated: false }] }] });
+
+  function fakeStorage() {
+    const items = new Map();
+    return {
+      getItem: (key) => items.get(key) ?? null,
+      setItem: (key, value) => items.set(key, value),
+      clear: () => items.clear(),
+    };
+  }
+
+  function openBrowser() {
+    vi.stubGlobal('localStorage', fakeStorage());
+    vi.stubGlobal('sessionStorage', fakeStorage());
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('comes back after the page closes', () => {
+    openBrowser();
+    expect(loadDraft()).toBeNull();
+    saveDraft(draftOf('shiny'));
+    expect(loadDraft()).toEqual(draftOf('shiny'));
+    sessionStorage.clear(); // the app was closed and opened again
+    expect(loadDraft()).toEqual(draftOf('shiny'));
+  });
+
+  it('is not replaced by the search of another tab', () => {
+    openBrowser();
+    saveDraft(draftOf('shiny'));
+    const firstTab = sessionStorage;
+    vi.stubGlobal('sessionStorage', fakeStorage());
+    saveDraft(draftOf('lucky'));
+    vi.stubGlobal('sessionStorage', firstTab);
+    expect(loadDraft()).toEqual(draftOf('shiny'));
+  });
+
+  it('keeps every filter of the presets', () => {
+    openBrowser();
+    for (const { id, mode, clauses } of PRESETS) {
+      saveDraft({ mode, clauses });
+      expect(loadDraft(), id).toMatchObject({ mode, clauses });
+    }
+  });
+
+  it('ignores damaged data and blocked storage', () => {
+    openBrowser();
+    localStorage.setItem('pogosearch_draft_v1', '{"clauses":');
+    expect(loadDraft()).toBeNull();
+    vi.stubGlobal('localStorage', undefined);
+    vi.stubGlobal('sessionStorage', undefined);
+    expect(() => saveDraft(draftOf('shiny'))).not.toThrow();
+    expect(loadDraft()).toBeNull();
   });
 });
 

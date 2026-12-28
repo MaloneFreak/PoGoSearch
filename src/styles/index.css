@@ -1538,6 +1538,27 @@ button {
   overflow-wrap: anywhere;
 }
 
+/* ---------- Recovery screen ---------- */
+.recovery {
+  max-width: 560px;
+  margin: 24px auto;
+}
+
+/* When it takes the whole page there is no layout around it to keep it off the edges. */
+#app > .recovery {
+  width: calc(100% - 28px);
+}
+
+.recovery p {
+  margin: 8px 0 12px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.recovery .row-inline {
+  margin-top: 12px;
+}
+
 /* ---------- Trade wish list ---------- */
 .wish-card {
   border: 1.5px solid var(--accent);
