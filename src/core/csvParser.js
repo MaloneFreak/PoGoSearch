@@ -1,5 +1,6 @@
 import { REGIONS } from '../data/keywords.js';
 import { compressDexIds, getSpeciesIndex, getSpeciesName, normalizeText } from './queryEngine.js';
+import { mergeTyped } from './typedPokemon.js';
 
 export function stripBom(text) {
   return String(text ?? '').replace(/^\uFEFF/, '');
@@ -364,15 +365,8 @@ function parseIvNumber(raw) {
   return Number.isFinite(n) ? n : null;
 }
 
-export function normalizeCollection(rows, mapping, pokedex) {
+function readRows(rows, mapping, pokedex) {
   const entries = [];
-  const countByDex = new Map();
-  const ownedDexSet = new Set();
-  const shinyDexSet = new Set();
-  const luckyDexSet = new Set();
-  const hundoDexSet = new Set();
-  const highIvDexSet = new Set(); // >= 82% or 3*/4*
-
   const get = (row, field) => {
     const idx = mapping[field];
     return idx !== undefined && idx >= 0 ? row[idx] ?? '' : '';
@@ -442,7 +436,25 @@ export function normalizeCollection(rows, mapping, pokedex) {
       tags: get(row, 'tags'),
     };
     entries.push(entry);
+  }
+  return entries;
+}
 
+/**
+ * The person's collection: the rows of the CSV plus the Pokémon typed in the app.
+ * @param {object[]} [typedList] see typedPokemon.js
+ */
+export function normalizeCollection(rows, mapping, pokedex, typedList = []) {
+  const entries = mergeTyped(readRows(rows, mapping, pokedex), typedList, pokedex);
+  const countByDex = new Map();
+  const ownedDexSet = new Set();
+  const shinyDexSet = new Set();
+  const luckyDexSet = new Set();
+  const hundoDexSet = new Set();
+  const highIvDexSet = new Set(); // >= 82% or 3*/4*
+
+  for (const entry of entries) {
+    const { dex, caught, ivPct } = entry;
     if (dex && caught) {
       ownedDexSet.add(dex);
       countByDex.set(dex, (countByDex.get(dex) || 0) + 1);
@@ -474,7 +486,8 @@ export function normalizeCollection(rows, mapping, pokedex) {
       shadowCount: entries.filter((e) => e.caught && e.shadow).length,
       duplicateCount,
       hasIvData: entries.some((e) => e.ivPct !== null),
-      hasShinyData: mapping.shiny >= 0,
+      // Without a CSV every Pokémon was typed, so the shiny ones are known.
+      hasShinyData: rows.length ? mapping.shiny >= 0 : true,
     },
     ownedDexIds: [...ownedDexSet].sort((a, b) => a - b),
     shinyDexIds: [...shinyDexSet].sort((a, b) => a - b),
