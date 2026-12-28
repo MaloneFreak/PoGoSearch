@@ -157,7 +157,7 @@ export function findCpDigits(image) {
 
 /**
  * The three dark circles with the IVs that Poke Genie writes in the nickname, side by side and of the
- * same size. Returns the white digits in each of them and where the first one starts, or null.
+ * same size. Returns the white digits in each of them and where the circles start and end, or null.
  * @param {{ y0: number, y1: number }} name box of the name, or of part of it
  * @param {{ x0: number, x1: number }} area where the Pokémon is in the picture
  */
@@ -188,7 +188,7 @@ export function findNicknameIvs({ data, width, height }, name, area) {
       const isDigit = (i) => brightness(i) >= 150 && Math.hypot((i % width) - middleX, Math.floor(i / width) - middleY) < diameter * 0.44;
       return findShapes(width, circle.y0, circle.y1 + 1, isDigit).filter((shape) => shape.y1 - shape.y0 > diameter * 0.3);
     });
-    return { x0: first.x0, digits };
+    return { x0: first.x0, x1: three[2].x1, digits };
   }
   return null;
 }

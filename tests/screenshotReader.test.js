@@ -36,6 +36,7 @@ describe('matching the name', () => {
     expect(nameOf('Mr.Mime')).toBe('Mr. Mime');
     expect(nameOf('Farfetchd')).toBe("Farfetch'd");
     expect(nameOf('Pikachu 98')).toBe('Pikachu');
+    expect(['100Glurak', '98 Glurak', '100 My buddy'].map(nameOf)).toEqual(['Charizard', 'Charizard', null]);
   });
 
   it('leaves the choice to the person when it is not clear', () => {
