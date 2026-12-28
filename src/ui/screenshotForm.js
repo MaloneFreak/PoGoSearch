@@ -1,7 +1,7 @@
 import { t } from '../data/i18n.js';
 import { getSpeciesIndex, getSpeciesName } from '../core/queryEngine.js';
-import { findCpDigits, readAppraisalBars, readPokemonScreen } from '../core/appraisalReader.js';
-import { findKnown, joinScreenshots, readStorageScreenshot } from '../core/screenshotReader.js';
+import { findCpDigits, findNicknameIvs, readAppraisalBars, readPokemonScreen, splitNicknameIvs } from '../core/appraisalReader.js';
+import { cleanReadName, findKnown, joinScreenshots, matchNameStart, readStorageScreenshot } from '../core/screenshotReader.js';
 import { MAX_CP, cleanTyped, findTypedSpecies, hasIvs, parseIvs } from '../core/typedPokemon.js';
 import { esc } from './common.js';
 import { icon } from './icons.js';
@@ -24,6 +24,22 @@ function cutPicture(canvas, { x0, y0, x1, y1 }) {
   return picture.toDataURL('image/jpeg', 0.8);
 }
 
+/** Name and IVs from a nickname given by Poke Genie, or nothing when it is another kind of name. */
+async function readNickname(reader, image, item, pokedex) {
+  const circles = item.nameBox && findNicknameIvs(image, item.nameBox, item.box);
+  if (!circles) return {};
+  const { y0, y1 } = item.nameBox;
+  const name = await reader.readDarkLine(image, { x0: item.box.x0, x1: circles.x0, y0, y1 });
+  const { text, confidence } = await reader.readNumbers(circles.digits.flat(), image.width);
+  const species = matchNameStart(name, pokedex);
+  const ivs = confidence >= 60 ? splitNicknameIvs(text, circles.digits) : null;
+  return {
+    ...(species ? { dex: species.id } : { dex: null, name: cleanReadName(name) || item.name }),
+    ...(ivs ?? { unsure: true }),
+    showsIvs: true,
+  };
+}
+
 /** Finds the Pokémon in a screenshot of the storage list or of a single Pokémon. */
 async function readScreenshot(reader, file, pokedex) {
   const { canvas, image } = await openPicture(file);
@@ -33,10 +49,15 @@ async function readScreenshot(reader, file, pokedex) {
   // The screen of a single Pokémon has other numbers too, such as the candies, but not three in a grid.
   if (items.length < 3) {
     const cp = findCpDigits(image);
-    const cpText = cp ? await reader.readNumber(cp.digits, image.width) : { text: '', confidence: 0 };
+    const cpText = cp ? await reader.readNumbers(cp.digits, image.width) : { text: '', confidence: 0 };
     if (ivs || cp) items = [readPokemonScreen(words, image.width, { ...cpText, labeled: Boolean(cp?.labeled) }, ivs, pokedex)];
   }
-  return items.map((item) => ({ ...item, picture: cutPicture(canvas, item.box) }));
+  const found = [];
+  for (const item of items) {
+    const nickname = await readNickname(reader, image, item, pokedex);
+    found.push({ ...item, ...nickname, ...ivs, picture: cutPicture(canvas, item.box) });
+  }
+  return found;
 }
 
 /**
@@ -68,7 +89,7 @@ export function createScreenshotForm(ctx, { getEntries, onAdd }) {
         text: item.dex ? getSpeciesName(byId.get(item.dex), ui()) : item.name,
         cp: String(item.cp ?? ''),
         // IVs only have a field when the screenshot can show them. The storage list does not.
-        ivs: hasIvs(item) ? `${item.atk}/${item.def}/${item.sta}` : item.single ? '' : null,
+        ivs: hasIvs(item) ? `${item.atk}/${item.def}/${item.sta}` : item.showsIvs ? '' : null,
         known: known[i],
         use: Boolean(item.dex && item.cp && !item.unsure && !known[i]),
         open: false,

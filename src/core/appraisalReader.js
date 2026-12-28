@@ -1,4 +1,4 @@
-import { matchReadName, trimSigns } from './screenshotReader.js';
+import { cleanReadName, matchReadName } from './screenshotReader.js';
 import { MAX_CP, MAX_IV } from './typedPokemon.js';
 
 // Reads the screen of a single Pokémon: CP on top, name in the middle and, with the appraisal open,
@@ -77,15 +77,14 @@ export function readAppraisalBars(image) {
   return null;
 }
 
-/** Groups of white pixels that touch each other, with their box. */
-function findWhiteShapes({ data, width }, height, minWhite) {
-  const isWhite = (index) => Math.min(data[index * 4], data[index * 4 + 1], data[index * 4 + 2]) > minWhite;
-  const seen = new Uint8Array(width * height);
+/** Groups of pixels of a kind that touch each other, with their box, in some lines of the picture. */
+function findShapes(width, fromY, toY, isKind) {
+  const seen = new Uint8Array(width * toY);
   const shapes = [];
-  for (let start = 0; start < seen.length; start++) {
-    if (seen[start] || !isWhite(start)) continue;
+  for (let start = fromY * width; start < seen.length; start++) {
+    if (seen[start] || !isKind(start)) continue;
     const pixels = [start];
-    const box = { x0: width, y0: height, x1: 0, y1: 0, pixels };
+    const box = { x0: width, y0: toY, x1: 0, y1: 0, pixels };
     seen[start] = 1;
     for (let i = 0; i < pixels.length; i++) {
       const x = pixels[i] % width;
@@ -96,7 +95,7 @@ function findWhiteShapes({ data, width }, height, minWhite) {
       box.y1 = Math.max(box.y1, y);
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
         const next = (y + dy) * width + x + dx;
-        if (x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height || seen[next] || !isWhite(next)) continue;
+        if (x + dx < 0 || x + dx >= width || y + dy < fromY || y + dy >= toY || seen[next] || !isKind(next)) continue;
         seen[next] = 1;
         pixels.push(next);
       }
@@ -141,15 +140,69 @@ function findDigitRow(shapes, width) {
  * hidden behind the Pokémon. Null when there are no such shapes.
  */
 export function findCpDigits(image) {
-  const height = Math.min(image.height, Math.round(image.width * 0.4));
+  const { data, width } = image;
+  const height = Math.min(image.height, Math.round(width * 0.4));
   let best = null;
   // A bright background needs a stricter white, and a Pokémon in front of the digits a looser one.
   for (const minWhite of [215, 235, 190]) {
-    const row = findDigitRow(findWhiteShapes(image, height, minWhite), image.width);
+    const row = findDigitRow(
+      findShapes(width, 0, height, (i) => Math.min(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]) > minWhite),
+      width
+    );
     if (row?.labeled) return row;
     if (row && (!best || row.digits.length > best.digits.length)) best = row;
   }
   return best;
+}
+
+/**
+ * The three dark circles with the IVs that Poke Genie writes in the nickname, side by side and of the
+ * same size. Returns the white digits in each of them and where the first one starts, or null.
+ * @param {{ y0: number, y1: number }} name box of the name, or of part of it
+ * @param {{ x0: number, x1: number }} area where the Pokémon is in the picture
+ */
+export function findNicknameIvs({ data, width, height }, name, area) {
+  const size = name.y1 - name.y0;
+  const top = Math.max(0, Math.round(name.y0 - size * 0.6));
+  const bottom = Math.min(height, Math.round(name.y1 + size * 0.6));
+  const brightness = (i) => 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+  const circles = findShapes(width, top, bottom, (i) => brightness(i) < 150)
+    .filter(({ x0, y0, x1, y1, pixels }) => {
+      const [w, h] = [x1 - x0 + 1, y1 - y0 + 1];
+      const filled = pixels.length / (w * h); // a full circle fills 79% of its box, and the digits are holes
+      return x0 >= area.x0 && x1 <= area.x1 && h > width * 0.02 && Math.abs(w - h) < h * 0.12 && filled > 0.45 && filled < 0.8;
+    })
+    .sort((a, b) => a.x0 - b.x0);
+  for (let i = 0; i + 2 < circles.length; i++) {
+    const three = circles.slice(i, i + 3);
+    const [first] = three;
+    const diameter = first.y1 - first.y0 + 1;
+    const together = three.every((circle, k) => {
+      const previous = three[k - 1];
+      return !previous || (circle.x0 - previous.x1 < diameter * 0.3 && Math.abs(circle.y0 - previous.y0) < diameter * 0.12 && Math.abs(circle.y1 - previous.y1) < diameter * 0.12);
+    });
+    if (!together) continue;
+    const digits = three.map((circle) => {
+      const middleX = (circle.x0 + circle.x1) / 2;
+      const middleY = (circle.y0 + circle.y1) / 2;
+      const isDigit = (i) => brightness(i) >= 150 && Math.hypot((i % width) - middleX, Math.floor(i / width) - middleY) < diameter * 0.44;
+      return findShapes(width, circle.y0, circle.y1 + 1, isDigit).filter((shape) => shape.y1 - shape.y0 > diameter * 0.3);
+    });
+    return { x0: first.x0, digits };
+  }
+  return null;
+}
+
+/** Splits the digits read in the three circles into the IVs. Null when they do not add up. */
+export function splitNicknameIvs(text, digits) {
+  const read = text.replace(/\s/g, '');
+  if (!/^\d+$/.test(read) || read.length !== digits.flat().length) return null;
+  let start = 0;
+  const [atk, def, sta] = digits.map(({ length }) => {
+    start += length;
+    return length ? Number(read.slice(start - length, start)) : Infinity;
+  });
+  return Math.max(atk, def, sta) <= MAX_IV ? { atk, def, sta } : null;
 }
 
 /**
@@ -168,10 +221,11 @@ export function readPokemonScreen(words, width, cpText, ivs, pokedex) {
   const isClear = cpText.confidence >= 75 && /^\d{2,4}$/.test(cpText.text) && Number(cpText.text) <= MAX_CP;
   return {
     dex: matchReadName(line, pokedex)?.id ?? null,
-    name: trimSigns(line),
+    name: cleanReadName(line),
+    nameBox: largest,
     cp: isClear ? Number(cpText.text) : null,
     unsure: !cpText.labeled,
-    single: true,
+    showsIvs: true,
     ...ivs,
     box: { x0: 0, x1: width, y0: 0, y1: width * 1.05 },
   };

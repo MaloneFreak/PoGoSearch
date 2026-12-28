@@ -159,9 +159,11 @@ async function takeStorageScreenshot(context, pokemon) {
   const page = await context.newPage();
   await page.setContent(`<meta name="viewport" content="width=device-width"><body style="margin:0;padding:80px 0 20px;background:#f2faf3;color:#44696c;font-family:sans-serif">
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px 0;text-align:center">
-      ${pokemon.map(([cp, name]) => `<div><small style="font-size:10px;color:#a3b5b3">CP</small><span style="font-size:19px">${cp}</span>
+      ${pokemon.map(([cp, name, ivs = []]) => `<div><small style="font-size:10px;color:#a3b5b3">CP</small><span style="font-size:19px">${cp}</span>
         <div style="width:80px;height:80px;margin:4px auto;border-radius:40px;background:#e8a33d"></div>
-        <div style="font-size:14px">${name}</div></div>`).join('')}
+        <div style="font-size:14px;display:flex;justify-content:center;align-items:center;gap:1px">${name}${ivs
+          .map((iv) => `<b style="width:18px;height:18px;line-height:18px;border-radius:50%;background:#44696c;color:#fff;font-size:11px">${iv}</b>`)
+          .join('')}</div></div>`).join('')}
     </div></body>`);
   const buffer = await page.screenshot();
   await page.close();
@@ -197,6 +199,20 @@ test('registers Pokémon from screenshots', async ({ page, context }) => {
   await expect(rows).toHaveCount(7);
   await expect(rows.first()).toContainText('Pikachu');
   await expect(found).toHaveCount(0);
+});
+
+test('reads the nicknames that Poke Genie gives', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const shot = await takeStorageScreenshot(context, [[3205, 'Slakin', [13, 15, 12]], [712, 'Pikachu'], [2889, 'Chariz', [12, 10, 15]]]);
+  await openTab(page, 'Collection');
+  await page.locator('#shot-files').setInputFiles(shot);
+  await expect(page.locator('.shot-row')).toHaveCount(3, { timeout: 45_000 });
+  await page.getByRole('button', { name: 'Register (3)' }).click();
+  const rows = page.locator('.data-table tbody tr');
+  await expect(rows.nth(0)).toContainText('Slaking');
+  await expect(rows.nth(0)).toContainText('(13/15/12)');
+  await expect(rows.nth(2)).toContainText('Charizard');
+  await expect(rows.nth(2)).toContainText('(12/10/15)');
 });
 
 test('reads the IVs of a Pokémon from its appraisal', async ({ page, context }) => {

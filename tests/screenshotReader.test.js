@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import pokedex from '../src/data/pokedex.json';
-import { findKnown, joinScreenshots, matchReadName, readCp, readStorageScreenshot } from '../src/core/screenshotReader.js';
+import { cleanReadName, findKnown, joinScreenshots, matchNameStart, matchReadName, readCp, readStorageScreenshot } from '../src/core/screenshotReader.js';
 
 const WIDTH = 900;
 const word = (text, x, y, height = 30) => ({ text, x0: x - text.length * 8, x1: x + text.length * 8, y0: y, y1: y + height });
@@ -36,13 +36,25 @@ describe('matching the name', () => {
     expect(nameOf('Mr.Mime')).toBe('Mr. Mime');
     expect(nameOf('Farfetchd')).toBe("Farfetch'd");
     expect(nameOf('Pikachu 98')).toBe('Pikachu');
-    expect(nameOf('Letark@QOD 26')).toBe('Slaking'); // Letarking, cut short to make room for the IVs
   });
 
   it('leaves the choice to the person when it is not clear', () => {
     expect(nameOf('Nidoran')).toBe(null); // male or female
     expect(nameOf('My buddy')).toBe(null);
     expect(nameOf('')).toBe(null);
+  });
+
+  it('knows the names that Poke Genie cuts to make room for the IVs', () => {
+    // How the reader has seen the circles with the IVs after "Letark", from Letarking.
+    for (const text of ['LetarkQOQ', 'Letark QOD', 'Letark@QOD 26', 'Letark @ QO', '® LetarkQOQ']) {
+      expect(nameOf(text)).toBe('Slaking');
+      expect(cleanReadName(text)).toBe('Letark');
+    }
+    expect(nameOf('KabutoQOQ')).toBe(null); // Kabuto or Kabutops
+    expect(['Letark', '® Glurak', 'Abra', 'Kabuto', 'Zzzzzz', ''].map((text) => matchNameStart(text, pokedex)?.en ?? null)).toEqual([
+      'Slaking', 'Charizard', 'Abra', null, null, null,
+    ]);
+    expect(['BigBuddy', 'Ho-Oh', 'Iron Jugulis', 'Nidoran♂'].map(cleanReadName)).toEqual(['BigBuddy', 'Ho-Oh', 'Iron Jugulis', 'Nidoran♂']);
   });
 
   it('finds every species by its own name, except the two Nidoran', () => {

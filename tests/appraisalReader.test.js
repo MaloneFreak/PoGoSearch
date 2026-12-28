@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import pokedex from '../src/data/pokedex.json';
-import { findCpDigits, readAppraisalBars, readPokemonScreen } from '../src/core/appraisalReader.js';
+import { findCpDigits, findNicknameIvs, readAppraisalBars, readPokemonScreen, splitNicknameIvs } from '../src/core/appraisalReader.js';
 
 const WHITE = [255, 255, 255];
 const ORANGE = [240, 167, 74];
@@ -81,6 +81,46 @@ describe('CP of a single Pokémon', () => {
 
   it('finds nothing on the storage list, where the text is dark', () => {
     expect(findCpDigits(createImage(720, 1568, WHITE))).toBe(null);
+  });
+});
+
+describe('IVs in the nickname', () => {
+  const DARK = [68, 105, 108];
+  const name = { y0: 300, y1: 330 };
+  const area = { x0: 0, x1: 360 };
+
+  /** Dark circles with white bars as digits. */
+  const drawCircles = (digitsOfEach, { left = 150, size = 40 } = {}) => {
+    const image = createImage(1080, 600, WHITE);
+    digitsOfEach.forEach((digits, i) => {
+      const x0 = left + i * (size + 3);
+      const y0 = 315 - size / 2;
+      for (let y = 0; y < size; y++) {
+        const half = Math.sqrt((size / 2) ** 2 - (y + 0.5 - size / 2) ** 2);
+        fill(image, x0 + size / 2 - half, y0 + y, half * 2, 1, DARK);
+      }
+      for (let d = 0; d < digits; d++) fill(image, x0 + size / 2 - digits * 5 + d * 10 + 2, y0 + size * 0.27, 6, size * 0.46, WHITE);
+    });
+    return image;
+  };
+
+  it('finds the digits of the three circles', () => {
+    const found = findNicknameIvs(drawCircles([2, 1, 2]), name, area);
+    expect(found.x0).toBe(150);
+    expect(found.digits.map((digits) => digits.length)).toEqual([2, 1, 2]);
+  });
+
+  it('finds nothing without three circles, or when they belong to the Pokémon next to it', () => {
+    expect(findNicknameIvs(drawCircles([2, 2]), name, area)).toBe(null);
+    expect(findNicknameIvs(drawCircles([2, 2, 2], { left: 400 }), name, area)).toBe(null);
+    expect(findNicknameIvs(createImage(1080, 600, WHITE), name, area)).toBe(null);
+  });
+
+  it('gives each circle its number, and nothing when a digit is missing', () => {
+    const digits = [['1', '4'], ['0'], ['1', '5']];
+    expect(splitNicknameIvs('14 0 15', digits)).toEqual({ atk: 14, def: 0, sta: 15 });
+    expect(splitNicknameIvs('14015', digits)).toEqual({ atk: 14, def: 0, sta: 15 });
+    expect([splitNicknameIvs('14 0 1', digits), splitNicknameIvs('14 0 19', digits), splitNicknameIvs('', digits)]).toEqual([null, null, null]);
   });
 });
 
