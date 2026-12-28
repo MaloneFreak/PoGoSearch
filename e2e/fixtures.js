@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const DIST = fileURLToPath(new URL('../dist', import.meta.url));
 const TYPES = {
   '.css': 'text/css',
+  '.gz': 'application/gzip',
   '.html': 'text/html',
   '.js': 'text/javascript',
   '.png': 'image/png',

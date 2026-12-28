@@ -31,6 +31,10 @@ describe('service worker build', () => {
     expect(() => renderServiceWorker('self.addEventListener("fetch", () => {})', [])).toThrow();
   });
 
+  it('does not make everyone download the text reader for screenshots', () => {
+    expect(isPrecached('ocr/eng.traineddata.gz')).toBe(false);
+  });
+
   it('leaves out of the cache what the browser needs fresh to install the app', () => {
     expect(['manifest.webmanifest', 'favicon.svg', 'icons/icon-192.png', 'sw.js'].filter(isPrecached)).toEqual([]);
     expect(['index.html', 'assets/index-abc.js', 'assets/inter.woff2'].filter(isPrecached)).toHaveLength(3);

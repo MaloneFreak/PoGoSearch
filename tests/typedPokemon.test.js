@@ -3,7 +3,7 @@ import pokedex from '../src/data/pokedex.json' with { type: 'json' };
 import { detectCSVFormat, normalizeCollection, parseCSVText } from '../src/core/csvParser.js';
 import { RESET_KEYS } from '../src/core/storage.js';
 import {
-  cleanTyped, cleanTypedList, exportCollectionCsv, findTypedSpecies, parseQuickLine, putTyped,
+  cleanTyped, cleanTypedList, exportCollectionCsv, findTypedSpecies, parseIvs, parseQuickLine, putTyped, putTypedList,
 } from '../src/core/typedPokemon.js';
 
 const collectionOf = (csv, typed = []) => {
@@ -103,6 +103,23 @@ describe('collection with typed Pokémon', () => {
       expect(pick(collectionOf(csv).entries), lang).toEqual(pick(entries));
       expect(collectionOf(csv, typed).stats.totalRows, lang).toBe(entries.length); // imported next to the typed list
     }
+  });
+
+  it('registers several at once, and completes one that had no IVs', () => {
+    const list = [{ id: 2, dex: 25, cp: 712, shiny: true }, { id: 1, dex: 133, cp: 300, atk: 1, def: 1, sta: 1 }];
+    const ivs = { atk: 12, def: 14, sta: 14 };
+    const next = putTypedList(list, [{ id: 0, dex: 6, cp: 2889 }, { id: 0, dex: 25, cp: 712, ...ivs }, { id: 0, dex: 133, cp: 300, ...ivs }]);
+    expect(next).toEqual([
+      { id: 4, dex: 6, cp: 2889 },
+      { id: 3, dex: 133, cp: 300, ...ivs },
+      { id: 2, dex: 25, cp: 712, shiny: true, ...ivs },
+      { id: 1, dex: 133, cp: 300, atk: 1, def: 1, sta: 1 },
+    ]);
+  });
+
+  it('reads IVs typed together', () => {
+    expect(parseIvs('15/14/0')).toEqual({ atk: 15, def: 14, sta: 0 });
+    expect([parseIvs('15 14 16'), parseIvs('15/14'), parseIvs('')]).toEqual([null, null, null]);
   });
 
   it('stays fast with a full storage', () => {

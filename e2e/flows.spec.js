@@ -154,6 +154,87 @@ test('keeps typed Pokémon when a CSV is imported and removed', async ({ page })
   await expect(rows).toHaveCount(2);
 });
 
+/** A picture with the layout of the Pokémon storage: three per row, CP on top and name below. */
+async function takeStorageScreenshot(context, pokemon) {
+  const page = await context.newPage();
+  await page.setContent(`<meta name="viewport" content="width=device-width"><body style="margin:0;padding:80px 0 20px;background:#f2faf3;color:#44696c;font-family:sans-serif">
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:20px 0;text-align:center">
+      ${pokemon.map(([cp, name]) => `<div><small style="font-size:10px;color:#a3b5b3">CP</small><span style="font-size:19px">${cp}</span>
+        <div style="width:80px;height:80px;margin:4px auto;border-radius:40px;background:#e8a33d"></div>
+        <div style="font-size:14px">${name}</div></div>`).join('')}
+    </div></body>`);
+  const buffer = await page.screenshot();
+  await page.close();
+  return { name: `${pokemon[0][1]}.png`, mimeType: 'image/png', buffer };
+}
+
+test('registers Pokémon from screenshots', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const shots = [
+    await takeStorageScreenshot(context, [[3266, 'Dragonite'], [2889, 'Charizard'], [842, 'Bulbasaur'], [2750, 'Snorlax'], [635, 'Eevee'], [536, 'My buddy']]),
+    // The next one repeats a row, as when scrolling.
+    await takeStorageScreenshot(context, [[2750, 'Snorlax'], [635, 'Eevee'], [536, 'My buddy'], [428, 'Machop']]),
+  ];
+  await openTab(page, 'Collection');
+  await page.locator('#reg-species').fill('bulbasaur 842');
+  await page.locator('#reg-species').press('Enter');
+
+  await page.locator('#shot-files').setInputFiles(shots);
+  const found = page.locator('.shot-row');
+  await expect(found).toHaveCount(7, { timeout: 45_000 });
+  const read = (key) => found.locator(`[id^="shot-${key}-"]:is(input)`).evaluateAll((inputs) => inputs.map((input) => input.value));
+  // The one with a nickname comes first, because it needs a species.
+  expect(await read('species')).toEqual(['My buddy', 'Dragonite', 'Charizard', 'Bulbasaur', 'Snorlax', 'Eevee', 'Machop']);
+  expect(await read('cp')).toEqual(['536', '3266', '2889', '842', '2750', '635', '428']);
+
+  await expect(found.getByRole('checkbox', { checked: false })).toHaveCount(2);
+  await expect(found.nth(3)).toContainText('Already in your collection');
+  await page.locator('#shot-species-0').fill('pikachu');
+  await page.locator('#shot-species-0').press('Enter');
+  await page.getByRole('button', { name: 'Register (6)' }).click();
+
+  const rows = page.locator('.data-table tbody tr');
+  await expect(rows).toHaveCount(7);
+  await expect(rows.first()).toContainText('Pikachu');
+  await expect(found).toHaveCount(0);
+});
+
+test('reads the IVs of a Pokémon from its appraisal', async ({ page, context }) => {
+  test.setTimeout(60_000);
+  const game = await context.newPage();
+  const bar = (iv) => `<div style="display:flex;gap:1px;width:125px;height:7px;margin-bottom:26px">${[0, 5, 10]
+    .map((from) => `<div style="flex:1;background:linear-gradient(90deg,#f0a74a ${Math.min(Math.max(iv - from, 0), 5) * 20}%,#e1e1e1 0)"></div>`)
+    .join('')}</div>`;
+  await game.setContent(`<meta name="viewport" content="width=device-width"><style>body{margin:0;background:#3a2f55;font-family:sans-serif}div{box-sizing:border-box}</style>
+    <div style="position:absolute;top:42px;left:0;right:0;text-align:center;color:#fff"><span style="font-size:17px">CP</span><span style="font-size:32px;letter-spacing:1px;margin-left:3px">2705</span></div>
+    <div style="position:absolute;top:75vw;left:10px;right:10px;height:75vw;background:#fff;border-radius:6px;padding-top:12vw;text-align:center;color:#44696c;font-size:26px">Ho-Oh</div>
+    <div style="position:absolute;top:140vw;left:24px;width:160px;background:#fff;padding:24px 17px 0">${bar(12)}${bar(14)}${bar(0)}</div>`);
+  const buffer = await game.screenshot();
+  await game.close();
+
+  await openTab(page, 'Collection');
+  await page.locator('#shot-files').setInputFiles({ name: 'appraisal.png', mimeType: 'image/png', buffer });
+  await expect(page.locator('.shot-row')).toHaveCount(1, { timeout: 45_000 });
+  await expect(page.locator('#shot-species-0')).toHaveValue('Ho-Oh');
+  await expect(page.locator('#shot-ivs-0')).toHaveValue('12/14/0');
+  await expect(page.locator('#shot-cp-0')).toHaveValue('2705');
+  await page.locator('#shot-ivs-0').fill('12/14/16');
+  await page.getByRole('button', { name: 'Register (1)' }).click();
+  await expect(page.locator('.shot-row')).toHaveCount(1); // refused: an IV goes up to 15
+  await page.locator('#shot-ivs-0').fill('12/14/1');
+  await page.getByRole('button', { name: 'Register (1)' }).click();
+  await expect(page.locator('.data-table tbody tr').first()).toContainText('(12/14/1)');
+});
+
+test('says so when the screenshot reader cannot be downloaded', async ({ page, context, site }) => {
+  const shot = await takeStorageScreenshot(context, [[842, 'Bulbasaur']]);
+  await openTab(page, 'Collection');
+  site.missing = /ocr/;
+  await page.locator('#shot-files').setInputFiles(shot);
+  await expect(page.getByText('Could not read the screenshots')).toBeVisible();
+  await expect(page.locator('#shot-files')).toBeAttached();
+});
+
 test('finds counters for a raid boss', async ({ page }) => {
   await openTab(page, 'Raids');
   await page.getByLabel('Raid boss').fill('Rayquaza');

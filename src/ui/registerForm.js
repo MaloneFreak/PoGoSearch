@@ -1,7 +1,7 @@
 import { t } from '../data/i18n.js';
 import { getSpeciesIndex, getSpeciesName } from '../core/queryEngine.js';
 import { loadTypedPokemon, saveTypedPokemon } from '../core/storage.js';
-import { FLAGS, MAX_CP, MAX_IV, cleanTyped, cleanTypedList, findTypedSpecies, parseQuickLine, putTyped } from '../core/typedPokemon.js';
+import { FLAGS, MAX_CP, MAX_IV, cleanTyped, cleanTypedList, findTypedSpecies, parseQuickLine, putTyped, putTypedList } from '../core/typedPokemon.js';
 import { esc } from './common.js';
 import { icon } from './icons.js';
 import { bindSpeciesPicker, renderSpeciesPicker } from './speciesPicker.js';
@@ -214,6 +214,7 @@ export function createRegisterForm(ctx, { onChange }) {
     render,
     bind,
     startEdit,
+    addAll: (typedList) => changeList((list) => putTypedList(list, typedList)),
     get list() {
       return local.list;
     },
