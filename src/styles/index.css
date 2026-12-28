@@ -1642,7 +1642,7 @@ button {
   border-radius: 8px;
 }
 
-.shot-row.is-off img {
+.shot-row.is-known img {
   opacity: 0.55;
 }
 

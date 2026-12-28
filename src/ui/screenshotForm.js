@@ -89,7 +89,7 @@ export function createScreenshotForm(ctx, { getEntries, onAdd }) {
 
   function renderRow(row, i, ui) {
     const note = row.known ? 'csv.shots.known' : row.use ? '' : 'csv.shots.check';
-    return `<li class="shot-row ${row.use ? '' : 'is-off'}">
+    return `<li class="shot-row ${row.known && !row.use ? 'is-known' : ''}">
       <input type="checkbox" data-shot-use="${i}" ${row.use ? 'checked' : ''} aria-label="${esc(t(ui, 'csv.shots.use', { name: `${row.text} ${row.cp}`.trim() }))}" />
       <img src="${row.picture}" width="${PICTURE_WIDTH}" alt="" />
       <div class="shot-fields">
