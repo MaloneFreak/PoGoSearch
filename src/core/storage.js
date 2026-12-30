@@ -7,6 +7,7 @@ const CSV_KEY = 'pogosearch_csv_v1';
 const DRAFT_KEY = 'pogosearch_draft_v1';
 const TYPED_KEY = 'pogosearch_typed_v1';
 const RAIDS_KEY = 'pogosearch_raids_v1';
+const CANDY_KEY = 'pogosearch_candy_v1';
 
 /**
  * What the recovery screen clears when the app keeps breaking. Never the saved searches or the
@@ -145,6 +146,16 @@ async function keepStorage() {
   } catch {
     // the browser decides on its own
   }
+}
+
+/** Earlier stages the person ticked or unticked by hand on the candy card: { dex: boolean }. */
+export function loadCandyChoices() {
+  const stored = safeRead(CANDY_KEY, null);
+  return Object.fromEntries(Object.entries(stored ?? {}).filter(([dex, value]) => Number(dex) > 0 && typeof value === 'boolean'));
+}
+
+export function saveCandyChoices(choices) {
+  return safeWrite(CANDY_KEY, choices);
 }
 
 /** Last raid list downloaded, to show without internet: { list, savedAt } or null. */
