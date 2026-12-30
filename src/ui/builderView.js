@@ -3,6 +3,7 @@ import {
   EVOLUTION_KEYS,
   FRIEND_KEYS,
   GENDER_KEYS,
+  GUARANTEED_LUCKY_YEARS,
   LEAGUE_CAPS,
   REGION_LIST,
   SIZE_KEYS,
@@ -931,7 +932,7 @@ export function createBuilderView(ctx) {
             <button type="button" class="btn btn-primary btn-sm" data-action="apply-range" data-range="year" data-min="yr-min" data-max="yr-max">${esc(t(uiLang, 'builder.apply'))}</button>
           </div>
           <div class="chip-grid" style="margin-top:6px;">
-            <button type="button" class="btn btn-sm" data-action="range-preset" data-range="year" data-min="2016" data-max="2019">${esc(t(uiLang, 'builder.dateDist.yearLucky'))}</button>
+            <button type="button" class="btn btn-sm" data-action="range-preset" data-range="year" data-min="${GUARANTEED_LUCKY_YEARS.min}" data-max="${GUARANTEED_LUCKY_YEARS.max}">${esc(t(uiLang, 'builder.dateDist.yearLucky'))}</button>
           </div>
         </div>
         <div>

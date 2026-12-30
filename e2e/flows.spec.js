@@ -394,6 +394,14 @@ test('keeps the last raid bosses when the list cannot be downloaded', async ({ p
   await expect(bosses).toHaveText(['Lugia']);
 });
 
+test('cleans up only the Pokémon of this year', async ({ page }) => {
+  await openTab(page, 'Presets');
+  await page.locator('[data-action="preset-cat"][data-cat="cleanup"]').click();
+  await expect(page.locator('.preset-card')).toHaveCount(5);
+  await page.locator('[data-action="copy-preset"][data-id="cleanup-this-year"]').click();
+  expect(await copied(page)).toMatch(new RegExp(`^year${new Date().getFullYear()}&0\\*,1\\*,2\\*&!shiny&`));
+});
+
 test('loads a preset and translates a search', async ({ page }) => {
   await openTab(page, 'Presets');
   await page.getByLabel('Detected language').fill('brilhante&!lendário');

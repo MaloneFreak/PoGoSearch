@@ -49,7 +49,16 @@ For any other boss, choose it by name, and the form if it has one. The app looks
 
 ### Presets and translator
 
-There are 12 ready-made searches: safe mass transfer, PvP candidates, nundo hunt, hundos, 100 km+ distance trades, older Lucky candidates (2016 to 2019), new Pokédex evolutions, free trade evolutions, Max Battle ready, shadows with Frustration, 1 km buddies, and friends you can gift or interact with.
+There are 40 ready-made searches in eight categories:
+
+- Cleanup: safe mass transfer, and the same search for this year only (the year updates by itself), for the last 30 days, without the years that are guaranteed lucky trades (2016 to 2021), or keeping PvP IVs and nundos
+- PvP: candidates in general and for each league
+- IVs: hundos, hundos to power up, 3* and Attack 15, nundo hunt
+- Trading: 100 km+ distance, guaranteed lucky years, weak legendaries, shinies
+- Evolution: new Pokédex entries, good ones to evolve, by item, by task or by trade, and Mega
+- Battles: raid attackers, Max Battles, Gigantamax, good shadows, shadows with Frustration
+- Collection: shinies, backgrounds, XXL and XXS, last 24 hours, buddies
+- Friends: who you can gift, interact with, or lucky trade with
 
 The translator takes any search string, detects its language, converts it between EN, PT-BR, ES, ES-LA and DE, and warns about common syntax mistakes.
 
