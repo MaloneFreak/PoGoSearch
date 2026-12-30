@@ -195,7 +195,7 @@ export const I18N = {
         ageWeek: 'Últimos 7d (0-7)',
         ageYear: '1 ano+ (365-)',
         yearLabel: 'Ano de captura',
-        yearLucky: '2016–2019 (Sortudo)',
+        yearLucky: '2016–2021 (Sortudo)',
         distLabel: 'Distância de captura (km)',
         dist100: '100 km+',
         dist1000: '1000 km+',
@@ -415,9 +415,41 @@ export const I18N = {
           title: 'Limpeza segura (transferência)',
           desc: '0*, 1* e 2* excluindo brilhantes, sortudos, sombrosos, lendários, míticos, trajes, favoritos, Dinamax/Gigamax, fundos, XXL/XXS e etiquetados.',
         },
+        'cleanup-this-year': {
+          title: 'Limpeza só deste ano',
+          desc: 'A limpeza segura, só com os capturados no ano atual. Os antigos ficam de fora, guardados para troca sortuda. O ano muda sozinho.',
+        },
+        'cleanup-last-month': {
+          title: 'Limpeza dos últimos 30 dias',
+          desc: 'A limpeza segura, só com o que você capturou nos últimos 30 dias. Boa para depois de um evento.',
+        },
+        'cleanup-keep-lucky': {
+          title: 'Limpeza sem os de sorte garantida',
+          desc: 'A limpeza segura, só de 2022 em diante. Ficam de fora os de 2016 a 2021, que têm troca sortuda garantida.',
+        },
+        'cleanup-keep-pvp': {
+          title: 'Limpeza que guarda PvP e nundos',
+          desc: 'A limpeza segura, sem os de ataque baixo com defesa e PS altos e sem os 0/0/0.',
+        },
         'pvp-ivs': {
           title: 'Candidatos PvP (Grande / Ultra)',
           desc: 'Ataque baixo (0–5) com Defesa e PS altos (11–15).',
+        },
+        'pvp-little': {
+          title: 'PvP: Copinha (até 500 PC)',
+          desc: 'IVs bons para PvP que ainda cabem no limite de 500 PC.',
+        },
+        'pvp-great': {
+          title: 'PvP: Grande Liga (até 1500 PC)',
+          desc: 'IVs bons para PvP que ainda cabem no limite de 1500 PC.',
+        },
+        'pvp-ultra': {
+          title: 'PvP: Ultra-liga (1501 a 2500 PC)',
+          desc: 'IVs bons para PvP que já passaram da Grande Liga e cabem em 2500 PC.',
+        },
+        'pvp-master': {
+          title: 'PvP: Liga Mestra (2501+ PC)',
+          desc: 'Avaliação 3* ou 4* acima de 2500 PC. Aqui não há limite, então IV alto ajuda.',
         },
         'nundo': {
           title: 'Caça Nundo (0/0/0)',
@@ -427,13 +459,33 @@ export const I18N = {
           title: 'Perfeitos (Hundo 4*)',
           desc: 'Todos os Pokémon com IV 100% (15/15/15).',
         },
+        'three-stars': {
+          title: 'Quase perfeitos (3*)',
+          desc: 'Avaliação 3*: de 82% a 98% de IV.',
+        },
+        'attack-15': {
+          title: 'Ataque máximo para reides',
+          desc: 'Ataque 15 com avaliação 3* ou 4*.',
+        },
+        'hundos-low-cp': {
+          title: 'Hundos para fortalecer',
+          desc: 'Pokémon 100% ainda com 1500 PC ou menos.',
+        },
         'distance-trade': {
           title: 'Trocas de longa distância (100 km+)',
           desc: 'Capturados a mais de 100 km para ganhar doces extras e XL na troca.',
         },
         'lucky-years': {
-          title: 'Possíveis Sortudos (2016–2019)',
+          title: 'Possíveis Sortudos (2016–2021)',
           desc: 'Pokémon antigos ainda não trocados e não sortudos.',
+        },
+        'trade-legendary': {
+          title: 'Lendários fracos para trocar',
+          desc: 'Lendários e Ultracriaturas de 0* a 2*, ainda não trocados. A troca sorteia IVs novos.',
+        },
+        'trade-shiny': {
+          title: 'Brilhantes para trocar',
+          desc: 'Brilhantes ainda não trocados, de espécies que você tem mais de um. Confira antes se o outro também é brilhante.',
         },
         'evolve-new': {
           title: 'Evoluir p/ nova entrada na Dex',
@@ -443,6 +495,22 @@ export const I18N = {
           title: 'Evoluções gratuitas por troca',
           desc: 'Elegíveis para evolução sem doces após serem recebidos em troca.',
         },
+        'evolve-good': {
+          title: 'Bons para evoluir agora',
+          desc: 'Avaliação 3* ou 4* que já podem evoluir.',
+        },
+        'evolve-item': {
+          title: 'Evoluir com item',
+          desc: 'Os que evoluem com um item especial e já podem evoluir.',
+        },
+        'evolve-quest': {
+          title: 'Evoluir com tarefa',
+          desc: 'Os que precisam cumprir uma tarefa para evoluir, como andar com você de companheiro.',
+        },
+        'mega-ready': {
+          title: 'Podem megaevoluir',
+          desc: 'Os que podem megaevoluir ou fazer a Reversão Primitiva.',
+        },
         'max-ready': {
           title: 'Prontos para Batalhas Max',
           desc: 'Avaliação 3* ou 4* com Ataque Max desbloqueado.',
@@ -451,13 +519,57 @@ export const I18N = {
           title: 'Sombrosos com Frustração',
           desc: 'Útil em eventos da Equipe GO Rocket para remover Frustração com MT.',
         },
+        'raid-attackers': {
+          title: 'Fortes para reides',
+          desc: 'Avaliação 3* ou 4* com 2500 PC ou mais.',
+        },
+        'shadow-good': {
+          title: 'Sombrosos bons',
+          desc: 'Sombrosos com avaliação 3* ou 4*, para fortalecer em vez de purificar.',
+        },
+        'gigantamax': {
+          title: 'Todos os Gigamax',
+          desc: 'Os Pokémon que podem usar Gigamax nas Batalhas Max.',
+        },
         'buddy-1km': {
           title: 'Companheiro rápido (1 km)',
           desc: 'Pokémon que rendem doce a cada 1 km e ainda não subiram de nível de amizade.',
         },
+        'buddy-progress': {
+          title: 'Companheiros em andamento',
+          desc: 'Já subiram de nível de amizade, mas ainda não são Melhores Companheiros.',
+        },
+        'caught-today': {
+          title: 'Capturados nas últimas 24 horas',
+          desc: 'Para conferir o que você pegou no dia.',
+        },
+        'all-shiny': {
+          title: 'Todos os brilhantes',
+          desc: 'Sua coleção completa de brilhantes.',
+        },
+        'backgrounds': {
+          title: 'Com fundo especial',
+          desc: 'Pokémon com fundo de localidade ou de evento.',
+        },
+        'sizes': {
+          title: 'Gigantes e minúsculos',
+          desc: 'Tamanhos XXL e XXS, para a Pokédex e as competições das PokéParadas.',
+        },
         'friends-gifts': {
           title: 'Amigos: presentes + interagir',
           desc: 'Para Lista de Amigos: quem pode receber presente e ainda não interagiu hoje.',
+        },
+        'friends-giftable': {
+          title: 'Amigos: enviar presente',
+          desc: 'Para Lista de Amigos: quem pode receber um presente agora.',
+        },
+        'friends-interact': {
+          title: 'Amigos: falta interagir hoje',
+          desc: 'Para Lista de Amigos: com quem você ainda pode subir a amizade hoje.',
+        },
+        'friends-lucky': {
+          title: 'Amigos sortudos',
+          desc: 'Para Lista de Amigos: a próxima troca com eles é sortuda.',
         },
       },
       translatorTitle: 'Tradutor & Inspetor de Strings',
@@ -766,7 +878,7 @@ export const I18N = {
         ageWeek: 'Last 7d (0-7)',
         ageYear: '1 year+ (365-)',
         yearLabel: 'Catch year',
-        yearLucky: '2016–2019 (Lucky)',
+        yearLucky: '2016–2021 (Lucky)',
         distLabel: 'Catch distance (km)',
         dist100: '100 km+',
         dist1000: '1000 km+',
@@ -986,9 +1098,41 @@ export const I18N = {
           title: 'Safe mass transfer',
           desc: '0*, 1*, 2* excluding shiny, lucky, shadow, legendary, mythical, costume, favorite, Dynamax/Gigantamax, backgrounds, XXL/XXS, and tagged.',
         },
+        'cleanup-this-year': {
+          title: 'This year only cleanup',
+          desc: 'The safe mass transfer, only with Pokémon caught in the current year. Older ones stay out, kept for lucky trades. The year updates by itself.',
+        },
+        'cleanup-last-month': {
+          title: 'Last 30 days cleanup',
+          desc: 'The safe mass transfer, only with what you caught in the last 30 days. Good after an event.',
+        },
+        'cleanup-keep-lucky': {
+          title: 'Cleanup without guaranteed luckies',
+          desc: 'The safe mass transfer, only from 2022 on. It leaves out 2016 to 2021, which are guaranteed lucky trades.',
+        },
+        'cleanup-keep-pvp': {
+          title: 'Cleanup that keeps PvP and nundos',
+          desc: 'The safe mass transfer, without low Attack with high Defense and HP, and without 0/0/0.',
+        },
         'pvp-ivs': {
           title: 'PvP candidates (Great / Ultra)',
           desc: 'Low Attack (0–5) with high Defense and HP (11–15).',
+        },
+        'pvp-little': {
+          title: 'PvP: Little Cup (up to 500 CP)',
+          desc: 'Good PvP IVs that still fit under 500 CP.',
+        },
+        'pvp-great': {
+          title: 'PvP: Great League (up to 1500 CP)',
+          desc: 'Good PvP IVs that still fit under 1500 CP.',
+        },
+        'pvp-ultra': {
+          title: 'PvP: Ultra League (1501 to 2500 CP)',
+          desc: 'Good PvP IVs that are over the Great League cap and fit under 2500 CP.',
+        },
+        'pvp-master': {
+          title: 'PvP: Master League (2501+ CP)',
+          desc: '3* or 4* appraisal above 2500 CP. There is no cap here, so high IVs help.',
         },
         'nundo': {
           title: 'Nundo hunt (0/0/0)',
@@ -998,13 +1142,33 @@ export const I18N = {
           title: 'Perfect (Hundo 4*)',
           desc: 'All 100% IV Pokémon (15/15/15).',
         },
+        'three-stars': {
+          title: 'Almost perfect (3*)',
+          desc: '3* appraisal: 82% to 98% IVs.',
+        },
+        'attack-15': {
+          title: 'Max Attack for raids',
+          desc: 'Attack 15 with a 3* or 4* appraisal.',
+        },
+        'hundos-low-cp': {
+          title: 'Hundos to power up',
+          desc: '100% Pokémon still at 1500 CP or less.',
+        },
         'distance-trade': {
           title: 'Distance trades (100 km+)',
           desc: 'Caught 100+ km away for bonus candy & guaranteed XL on trade.',
         },
         'lucky-years': {
-          title: 'Older Lucky candidates (2016–2019)',
+          title: 'Older Lucky candidates (2016–2021)',
           desc: 'Old Pokémon not yet traded and not lucky.',
+        },
+        'trade-legendary': {
+          title: 'Weak legendaries to trade',
+          desc: '0* to 2* legendaries and Ultra Beasts, not traded yet. A trade rolls new IVs.',
+        },
+        'trade-shiny': {
+          title: 'Shinies to trade',
+          desc: 'Shinies not traded yet, of species you have more than one of. Check first if the other one is shiny too.',
         },
         'evolve-new': {
           title: 'Evolve new Dex entry',
@@ -1014,6 +1178,22 @@ export const I18N = {
           title: 'Free trade evolutions',
           desc: 'Eligible for 0-candy evolution after being traded.',
         },
+        'evolve-good': {
+          title: 'Good ones to evolve now',
+          desc: '3* or 4* appraisal and able to evolve already.',
+        },
+        'evolve-item': {
+          title: 'Evolve with an item',
+          desc: 'Those that evolve with a special item and can do it now.',
+        },
+        'evolve-quest': {
+          title: 'Evolve with a task',
+          desc: 'Those that need a task to evolve, such as walking as your buddy.',
+        },
+        'mega-ready': {
+          title: 'Can Mega Evolve',
+          desc: 'Those that can Mega Evolve or undergo Primal Reversion.',
+        },
         'max-ready': {
           title: 'Max Battle ready',
           desc: '3* or 4* appraisal with Max Attack unlocked.',
@@ -1022,13 +1202,57 @@ export const I18N = {
           title: 'Shadows with Frustration',
           desc: 'Great for Team GO Rocket takeover events to TM away Frustration.',
         },
+        'raid-attackers': {
+          title: 'Strong for raids',
+          desc: '3* or 4* appraisal with 2500 CP or more.',
+        },
+        'shadow-good': {
+          title: 'Good shadows',
+          desc: 'Shadow Pokémon with a 3* or 4* appraisal, to power up instead of purifying.',
+        },
+        'gigantamax': {
+          title: 'All Gigantamax',
+          desc: 'Pokémon that can Gigantamax in Max Battles.',
+        },
         'buddy-1km': {
           title: 'Fast 1 km buddies',
           desc: '1 km candy distance Pokémon not yet leveled as buddies.',
         },
+        'buddy-progress': {
+          title: 'Buddies in progress',
+          desc: 'Already leveled up as buddies, but not Best Buddies yet.',
+        },
+        'caught-today': {
+          title: 'Caught in the last 24 hours',
+          desc: 'To go through what you caught today.',
+        },
+        'all-shiny': {
+          title: 'All shinies',
+          desc: 'Your whole shiny collection.',
+        },
+        'backgrounds': {
+          title: 'With a background',
+          desc: 'Pokémon with a location or event background.',
+        },
+        'sizes': {
+          title: 'Biggest and smallest',
+          desc: 'XXL and XXS sizes, for the Pokédex and PokéStop Showcases.',
+        },
         'friends-gifts': {
           title: 'Friends: giftable & interactable',
           desc: 'For Friends List: trainers you can send a gift to and haven’t interacted with today.',
+        },
+        'friends-giftable': {
+          title: 'Friends: send a gift',
+          desc: 'For Friends List: who can receive a gift now.',
+        },
+        'friends-interact': {
+          title: 'Friends: interact today',
+          desc: 'For Friends List: who you can still raise friendship with today.',
+        },
+        'friends-lucky': {
+          title: 'Lucky friends',
+          desc: 'For Friends List: your next trade with them is lucky.',
         },
       },
       translatorTitle: 'String Translator & Inspector',
@@ -1337,7 +1561,7 @@ export const I18N = {
         ageWeek: 'Últimos 7 d (0-7)',
         ageYear: '1 año o más (365-)',
         yearLabel: 'Año de captura',
-        yearLucky: '2016–2019 (Con suerte)',
+        yearLucky: '2016–2021 (Con suerte)',
         distLabel: 'Distancia de captura (km)',
         dist100: '100 km+',
         dist1000: '1000 km+',
@@ -1557,9 +1781,41 @@ export const I18N = {
           title: 'Transferencia masiva segura',
           desc: '0*, 1* y 2* sin variocolor / brillantes, con suerte, oscuros, legendarios, singulares / míticos, disfraces, favoritos, Dinamax/Gigamax, fondos, XXL/XXS ni etiquetados.',
         },
+        'cleanup-this-year': {
+          title: 'Limpieza solo de este año',
+          desc: 'La transferencia segura, solo con los capturados en el año actual. Los antiguos quedan fuera, guardados para intercambios con suerte. El año cambia solo.',
+        },
+        'cleanup-last-month': {
+          title: 'Limpieza de los últimos 30 días',
+          desc: 'La transferencia segura, solo con lo capturado en los últimos 30 días. Útil después de un evento.',
+        },
+        'cleanup-keep-lucky': {
+          title: 'Limpieza sin los de suerte garantizada',
+          desc: 'La transferencia segura, solo desde 2022. Deja fuera los de 2016 a 2021, que tienen suerte garantizada al intercambiarlos.',
+        },
+        'cleanup-keep-pvp': {
+          title: 'Limpieza que guarda PvP y nundos',
+          desc: 'La transferencia segura, sin los de ataque bajo con defensa y PS altos y sin los 0/0/0.',
+        },
         'pvp-ivs': {
           title: 'Candidatos PvP (Super / Ultra Ball)',
           desc: 'Ataque bajo (0–5) con Defensa y PS altos (11–15).',
+        },
+        'pvp-little': {
+          title: 'PvP: Copa Pequeña (hasta 500 PC)',
+          desc: 'Buenos IV para PvP que aún caben en el límite de 500 PC.',
+        },
+        'pvp-great': {
+          title: 'PvP: Liga Super Ball (hasta 1500 PC)',
+          desc: 'Buenos IV para PvP que aún caben en el límite de 1500 PC.',
+        },
+        'pvp-ultra': {
+          title: 'PvP: Liga Ultra Ball (1501 a 2500 PC)',
+          desc: 'Buenos IV para PvP que superan la Liga Super Ball y caben en 2500 PC.',
+        },
+        'pvp-master': {
+          title: 'PvP: Liga Master Ball (2501+ PC)',
+          desc: 'Evaluación 3* o 4* por encima de 2500 PC. Aquí no hay límite, así que ayudan los IV altos.',
         },
         'nundo': {
           title: 'Caza del nundo (0/0/0)',
@@ -1569,13 +1825,33 @@ export const I18N = {
           title: 'Perfectos (Hundo 4*)',
           desc: 'Todos los Pokémon con IV al 100 % (15/15/15).',
         },
+        'three-stars': {
+          title: 'Casi perfectos (3*)',
+          desc: 'Evaluación 3*: del 82 % al 98 % de IV.',
+        },
+        'attack-15': {
+          title: 'Ataque máximo para incursiones',
+          desc: 'Ataque 15 con evaluación 3* o 4*.',
+        },
+        'hundos-low-cp': {
+          title: 'Hundos para mejorar',
+          desc: 'Pokémon al 100 % que siguen en 1500 PC o menos.',
+        },
         'distance-trade': {
           title: 'Intercambios a distancia (100 km+)',
           desc: 'Capturados a más de 100 km: dan caramelos extra y XL garantizado al intercambiarlos.',
         },
         'lucky-years': {
-          title: 'Antiguos para suerte (2016–2019)',
+          title: 'Antiguos para suerte (2016–2021)',
           desc: 'Pokémon antiguos que aún no se han intercambiado ni tienen suerte.',
+        },
+        'trade-legendary': {
+          title: 'Legendarios flojos para intercambiar',
+          desc: 'Legendarios y Ultraentes de 0* a 2* sin intercambiar. El intercambio da IV nuevos.',
+        },
+        'trade-shiny': {
+          title: 'Variocolor / brillantes para cambiar',
+          desc: 'Sin intercambiar y de especies de las que tienes más de uno. Mira antes si el otro también es variocolor / brillante.',
         },
         'evolve-new': {
           title: 'Evolucionar para la Pokédex',
@@ -1585,6 +1861,22 @@ export const I18N = {
           title: 'Evolución gratis por intercambio',
           desc: 'Evolucionan sin caramelos después de un intercambio.',
         },
+        'evolve-good': {
+          title: 'Buenos para evolucionar ya',
+          desc: 'Evaluación 3* o 4* que ya pueden evolucionar.',
+        },
+        'evolve-item': {
+          title: 'Evolucionar con objeto',
+          desc: 'Los que evolucionan con un objeto especial y ya pueden hacerlo.',
+        },
+        'evolve-quest': {
+          title: 'Evolucionar con tarea',
+          desc: 'Los que piden una tarea para evolucionar, como caminar contigo de compañero.',
+        },
+        'mega-ready': {
+          title: 'Pueden megaevolucionar',
+          desc: 'Los que pueden megaevolucionar o hacer la regresión primigenia.',
+        },
         'max-ready': {
           title: 'Listos para Combates Max',
           desc: 'Evaluación 3* o 4* con el Ataque Max desbloqueado.',
@@ -1593,13 +1885,57 @@ export const I18N = {
           title: 'Oscuros con Frustración',
           desc: 'Para los eventos del Team GO Rocket en los que se puede quitar Frustración con una MT.',
         },
+        'raid-attackers': {
+          title: 'Fuertes para incursiones',
+          desc: 'Evaluación 3* o 4* con 2500 PC o más.',
+        },
+        'shadow-good': {
+          title: 'Oscuros buenos',
+          desc: 'Oscuros con evaluación 3* o 4*, para mejorar en vez de purificar.',
+        },
+        'gigantamax': {
+          title: 'Todos los Gigamax',
+          desc: 'Los Pokémon que pueden usar Gigamax en los Combates Max.',
+        },
         'buddy-1km': {
           title: 'Compañeros rápidos de 1 km',
           desc: 'Pokémon de 1 km por caramelo que aún no has subido de nivel como compañeros.',
         },
+        'buddy-progress': {
+          title: 'Compañeros en progreso',
+          desc: 'Ya subieron de nivel como compañeros, pero aún no son el mejor compañero.',
+        },
+        'caught-today': {
+          title: 'Capturados en las últimas 24 horas',
+          desc: 'Para revisar lo que atrapaste en el día.',
+        },
+        'all-shiny': {
+          title: 'Todos los variocolor / brillantes',
+          desc: 'Tu colección completa.',
+        },
+        'backgrounds': {
+          title: 'Con fondo especial',
+          desc: 'Pokémon con fondo de lugar o de evento.',
+        },
+        'sizes': {
+          title: 'Gigantes y diminutos',
+          desc: 'Tamaños XXL y XXS, para la Pokédex y los concursos de las Poképaradas.',
+        },
         'friends-gifts': {
           title: 'Amigos: regalo e interacción',
           desc: 'Para la Lista de Amigos: a quién puedes enviar un regalo y con quién no has interactuado hoy.',
+        },
+        'friends-giftable': {
+          title: 'Amigos: enviar regalo',
+          desc: 'Para la Lista de Amigos: quién puede recibir un regalo ahora.',
+        },
+        'friends-interact': {
+          title: 'Amigos: falta interactuar hoy',
+          desc: 'Para la Lista de Amigos: con quién aún puedes subir la amistad hoy.',
+        },
+        'friends-lucky': {
+          title: 'Amigos con suerte',
+          desc: 'Para la Lista de Amigos: el próximo intercambio será con suerte.',
         },
       },
       translatorTitle: 'Traductor e inspector de búsquedas',
@@ -1903,7 +2239,7 @@ export const I18N = {
         ageWeek: 'Letzte 7T (0-7)',
         ageYear: '1 Jahr+ (365-)',
         yearLabel: 'Fangjahr',
-        yearLucky: '2016–2019 (Glücks)',
+        yearLucky: '2016–2021 (Glücks)',
         distLabel: 'Fang-Entfernung (km)',
         dist100: '100 km+',
         dist1000: '1000 km+',
@@ -2123,9 +2459,41 @@ export const I18N = {
           title: 'Sicheres Verschicken',
           desc: '0*, 1*, 2* ohne Schillernde, Glücks, Crypto, Legendäre, Mysteriöse, Kostüme, Favoriten, Dyna/Giga, Hintergründe, XXL/XXS und Tags.',
         },
+        'cleanup-this-year': {
+          title: 'Nur dieses Jahr aufräumen',
+          desc: 'Sicheres Verschicken, nur mit Fängen aus dem aktuellen Jahr. Ältere bleiben für Glücks-Tausche außen vor. Das Jahr passt sich von selbst an.',
+        },
+        'cleanup-last-month': {
+          title: 'Letzte 30 Tage aufräumen',
+          desc: 'Sicheres Verschicken, nur mit Fängen der letzten 30 Tage. Praktisch nach einem Event.',
+        },
+        'cleanup-keep-lucky': {
+          title: 'Aufräumen ohne garantiertes Glück',
+          desc: 'Sicheres Verschicken, nur ab 2022. Fänge von 2016 bis 2021 bleiben außen vor, weil sie beim Tausch garantiert Glücks-Pokémon werden.',
+        },
+        'cleanup-keep-pvp': {
+          title: 'Aufräumen, PvP und Nundos behalten',
+          desc: 'Sicheres Verschicken, ohne niedrigen Angriff mit hoher Verteidigung und KP und ohne 0/0/0.',
+        },
         'pvp-ivs': {
           title: 'PvP-Kandidaten (Super / Hyper)',
           desc: 'Niedriger Angriff (0–5) mit hoher Verteidigung & KP (11–15).',
+        },
+        'pvp-little': {
+          title: 'PvP: Mini-Cup (bis 500 WP)',
+          desc: 'Gute PvP-IVs, die noch unter 500 WP liegen.',
+        },
+        'pvp-great': {
+          title: 'PvP: Superliga (bis 1500 WP)',
+          desc: 'Gute PvP-IVs, die noch unter 1500 WP liegen.',
+        },
+        'pvp-ultra': {
+          title: 'PvP: Hyperliga (1501 bis 2500 WP)',
+          desc: 'Gute PvP-IVs über dem Limit der Superliga und bis 2500 WP.',
+        },
+        'pvp-master': {
+          title: 'PvP: Meisterliga (2501+ WP)',
+          desc: '3* oder 4* über 2500 WP. Hier gibt es kein Limit, also helfen hohe IVs.',
         },
         'nundo': {
           title: 'Nundo-Jagd (0/0/0)',
@@ -2135,13 +2503,33 @@ export const I18N = {
           title: 'Perfekte (Hundo 4*)',
           desc: 'Alle Pokémon mit 100 % IV (15/15/15).',
         },
+        'three-stars': {
+          title: 'Fast perfekt (3*)',
+          desc: '3* in der Bewertung: 82 % bis 98 % IV.',
+        },
+        'attack-15': {
+          title: 'Maximaler Angriff für Raids',
+          desc: 'Angriff 15 mit 3* oder 4* in der Bewertung.',
+        },
+        'hundos-low-cp': {
+          title: 'Hundos zum Verstärken',
+          desc: '100-%-Pokémon mit höchstens 1500 WP.',
+        },
         'distance-trade': {
           title: 'Distanz-Tausch (100 km+)',
           desc: 'Über 100 km entfernt gefangen für Extra-Bonbons & garantiertes XL.',
         },
         'lucky-years': {
-          title: 'Alte Glücks-Kandidaten (2016–2019)',
+          title: 'Alte Glücks-Kandidaten (2016–2021)',
           desc: 'Alte Pokémon, noch nicht getauscht und kein Glücks-Pokémon.',
+        },
+        'trade-legendary': {
+          title: 'Schwache Legendäre zum Tauschen',
+          desc: 'Legendäre und Ultrabestien mit 0* bis 2*, noch nicht getauscht. Beim Tausch werden die IVs neu ausgewürfelt.',
+        },
+        'trade-shiny': {
+          title: 'Schillernde zum Tauschen',
+          desc: 'Noch nicht getauscht und von Arten, die du mehrfach hast. Prüfe vorher, ob das andere auch schillert.',
         },
         'evolve-new': {
           title: 'Für neuen Dex-Eintrag entwickeln',
@@ -2151,6 +2539,22 @@ export const I18N = {
           title: 'Kostenlose Tausch-Entwicklungen',
           desc: 'Nach einem Tausch ohne Bonbons entwickelbar.',
         },
+        'evolve-good': {
+          title: 'Gute, jetzt entwickelbar',
+          desc: '3* oder 4* in der Bewertung und schon entwickelbar.',
+        },
+        'evolve-item': {
+          title: 'Mit Item entwickeln',
+          desc: 'Entwickeln sich mit einem besonderen Item und sind schon bereit.',
+        },
+        'evolve-quest': {
+          title: 'Mit Aufgabe entwickeln',
+          desc: 'Brauchen eine Aufgabe zum Entwickeln, etwa als Kumpel mit dir zu laufen.',
+        },
+        'mega-ready': {
+          title: 'Können megaentwickelt werden',
+          desc: 'Bereit für Mega-Entwicklung oder Protomorphose.',
+        },
         'max-ready': {
           title: 'Bereit für Dyna-Kämpfe',
           desc: '3* oder 4* mit freigeschalteter Dyna-Attacke.',
@@ -2159,13 +2563,57 @@ export const I18N = {
           title: 'Crypto mit Frustration',
           desc: 'Ideal bei Team-GO-Rocket-Events zum Entfernen von Frustration.',
         },
+        'raid-attackers': {
+          title: 'Stark für Raids',
+          desc: '3* oder 4* in der Bewertung mit mindestens 2500 WP.',
+        },
+        'shadow-good': {
+          title: 'Gute Crypto-Pokémon',
+          desc: 'Crypto-Pokémon mit 3* oder 4*, eher zum Verstärken als zum Erlösen.',
+        },
+        'gigantamax': {
+          title: 'Alle Gigadynamax',
+          desc: 'Pokémon, die in Dyna-Kämpfen Gigadynamax nutzen können.',
+        },
         'buddy-1km': {
           title: 'Schnelle 1-km-Kumpel',
           desc: '1 km pro Bonbon und noch nicht im Kumpel-Level aufgestiegen.',
         },
+        'buddy-progress': {
+          title: 'Angefangene Kumpel',
+          desc: 'Schon im Kumpel-Level aufgestiegen, aber noch keine besten Kumpel.',
+        },
+        'caught-today': {
+          title: 'In den letzten 24 Stunden gefangen',
+          desc: 'Um die Fänge des Tages durchzusehen.',
+        },
+        'all-shiny': {
+          title: 'Alle Schillernden',
+          desc: 'Deine ganze Sammlung schillernder Pokémon.',
+        },
+        'backgrounds': {
+          title: 'Mit Hintergrund',
+          desc: 'Pokémon mit Orts- oder Event-Hintergrund.',
+        },
+        'sizes': {
+          title: 'Riesig und winzig',
+          desc: 'Größen XXL und XXS, für den Pokédex und PokéStop-Wettbewerbe.',
+        },
         'friends-gifts': {
           title: 'Freunde: schenkbar & interaktionsfähig',
           desc: 'Für die Freundesliste: Geschenk sendbar und heute noch keine Interaktion.',
+        },
+        'friends-giftable': {
+          title: 'Freunde: Geschenk senden',
+          desc: 'Für die Freundesliste: wer jetzt ein Geschenk bekommen kann.',
+        },
+        'friends-interact': {
+          title: 'Freunde: heute noch interagieren',
+          desc: 'Für die Freundesliste: mit wem du heute noch Freundschaft sammeln kannst.',
+        },
+        'friends-lucky': {
+          title: 'Glücksfreunde',
+          desc: 'Für die Freundesliste: Der nächste Tausch ergibt Glücks-Pokémon.',
         },
       },
       translatorTitle: 'Suchstring-Übersetzer & Prüfer',

@@ -307,6 +307,10 @@ export const EVOLUTION_KEYS = [
 export const GENDER_KEYS = ['male', 'female', 'genderunknown'];
 export const SIZE_KEYS = ['xxs', 'xs', 'xl', 'xxl'];
 
+// Pokémon from these years always turn lucky in a trade, up to 55 per player. The game adds
+// a year around New Year: https://pokemongo.com/news/new-years-2027 (since 2026-12-29)
+export const GUARANTEED_LUCKY_YEARS = { min: 2016, max: 2021 };
+
 export const FRIEND_KEYS = ['interactable', 'giftable', 'luckyfriend', 'remotetrade'];
 
 export const LEAGUE_CAPS = [
