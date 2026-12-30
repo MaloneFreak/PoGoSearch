@@ -1272,6 +1272,54 @@ button {
   color: var(--text);
 }
 
+.btn.is-loaded {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.preset-tray {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(720px, calc(100% - 24px));
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+/* Room to scroll the last cards out from under the tray, and a place for toasts above it. */
+.preset-grid.has-tray {
+  margin-bottom: 110px;
+}
+
+body:has(.preset-tray) > .toast-container {
+  bottom: 84px;
+}
+
+.preset-tray-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.82rem;
+}
+
+.preset-tray-code {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
 .translator-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1869,6 +1917,19 @@ button {
   }
   .toast-container {
     bottom: 84px;
+  }
+  .preset-tray {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    flex-wrap: wrap;
+  }
+  .preset-tray-text {
+    flex-basis: 100%;
+  }
+  .preset-tray .btn {
+    flex: 1;
+  }
+  body:has(.preset-tray) > .toast-container {
+    bottom: calc(190px + env(safe-area-inset-bottom));
   }
   .app-footer {
     padding-bottom: 86px;
