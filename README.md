@@ -51,6 +51,8 @@ For any other boss, choose it by name, and the form if it has one. The app looks
 
 There are 12 ready-made searches: safe mass transfer, PvP candidates, nundo hunt, hundos, 100 km+ distance trades, older Lucky candidates (2016 to 2019), new Pokédex evolutions, free trade evolutions, Max Battle ready, shadows with Frustration, 1 km buddies, and friends you can gift or interact with.
 
+Loading a search keeps you on the screen, so you can load several: they become one search that finds only what matches all of them. Tap a loaded one again to take it out.
+
 The translator takes any search string, detects its language, converts it between EN, PT-BR, ES, ES-LA and DE, and warns about common syntax mistakes.
 
 ### Saved searches

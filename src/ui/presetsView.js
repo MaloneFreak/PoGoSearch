@@ -1,6 +1,7 @@
 import { PRESETS } from '../data/presets.js';
 import { LANG_LABELS, LANG_NAMES, SUPPORTED_LANGS } from '../data/keywords.js';
 import { t } from '../data/i18n.js';
+import { addPreset, hasPreset, removePreset } from '../core/presetMix.js';
 import { normalizeText, serializeQuery, translateSearchString } from '../core/queryEngine.js';
 import { esc, warningText } from './common.js';
 import { icon } from './icons.js';
@@ -13,7 +14,46 @@ export function createPresetsView(ctx) {
     category: 'all',
     inputStr: '4*&shiny&!shadow&fire',
     targetLang: ctx.prefs.searchLang,
+    loadedIds: new Set(), // presets loaded here; see getLoaded
   };
+
+  /** Presets loaded and still whole: undoing, clearing or editing the search can take their filters out. */
+  function getLoaded() {
+    return PRESETS.filter((p) => local.loadedIds.has(p.id) && hasPreset(ctx.query, p));
+  }
+
+  function togglePreset(preset) {
+    const others = getLoaded().filter((p) => p !== preset);
+    const wasLoaded = getLoaded().includes(preset);
+    ctx.pushUndo();
+    const { query } = ctx;
+    const startsOver = !wasLoaded && query.mode !== preset.mode && query.clauses.length > 0;
+    const next = wasLoaded ? removePreset(query, preset, others) : addPreset(query, preset);
+    query.mode = next.mode;
+    query.clauses = next.clauses;
+    local.loadedIds = new Set(others.map((p) => p.id));
+    if (!wasLoaded) local.loadedIds.add(preset.id);
+
+    // The search at the top grows and shrinks: keep the button under the finger.
+    const buttonTop = () => document.getElementById(`load-${preset.id}`)?.getBoundingClientRect().top ?? 0;
+    const before = buttonTop();
+    ctx.onQueryChange();
+    window.scrollBy({ top: buttonTop() - before, behavior: 'instant' });
+    if (startsOver) ctx.toast(t(ctx.prefs.uiLang, 'presets.startedOver'));
+  }
+
+  function renderTray(uiLang, count) {
+    if (!count) return '';
+    const str = serializeQuery(ctx.query, ctx.prefs.searchLang, ctx.pokedex);
+    return `<section class="preset-tray" aria-label="${esc(t(uiLang, 'presets.trayLabel'))}">
+      <div class="preset-tray-text">
+        <strong>${esc(t(uiLang, count === 1 ? 'presets.loadedOne' : 'presets.loadedMany', { n: count }))}</strong>
+        <span class="preset-tray-code">${esc(str)}</span>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" data-action="copy-loaded">${icon('copy', 14)}<span>${esc(t(uiLang, 'presets.copy'))}</span></button>
+      <button type="button" class="btn btn-sm" data-action="open-builder">${esc(t(uiLang, 'presets.openInBuilder'))}</button>
+    </section>`;
+  }
 
   function render(container) {
     const uiLang = ctx.prefs.uiLang;
@@ -28,6 +68,7 @@ export function createPresetsView(ctx) {
       return title.includes(q) || desc.includes(q);
     });
 
+    const loaded = getLoaded();
     const tr = translateSearchString(local.inputStr, local.targetLang, 'auto', ctx.pokedex);
 
     container.innerHTML = `
@@ -89,10 +130,11 @@ export function createPresetsView(ctx) {
           }" data-action="preset-cat" data-cat="${c}">${esc(t(uiLang, `presets.cats.${c}`))}</button>`
         ).join('')}
       </div>
-      <div class="preset-grid">
+      <div class="preset-grid ${loaded.length ? 'has-tray' : ''}">
         ${visiblePresets
           .map((p) => {
             const str = serializeQuery({ mode: p.mode, clauses: p.clauses }, gameLang, ctx.pokedex);
+            const isLoaded = loaded.includes(p);
             return `<article class="preset-card">
               <div class="preset-head">
                 <div class="preset-icon">${icon(p.icon, 18)}</div>
@@ -105,12 +147,13 @@ export function createPresetsView(ctx) {
               <div class="preset-code">${esc(str)}</div>
               <div class="row-inline">
                 <button type="button" class="btn btn-primary btn-sm" data-action="copy-preset" data-id="${p.id}">${icon('copy', 14)}<span>${esc(t(uiLang, 'presets.copy'))}</span></button>
-                <button type="button" class="btn btn-sm" data-action="load-preset" data-id="${p.id}">${esc(t(uiLang, 'presets.load'))}</button>
+                <button type="button" id="load-${p.id}" class="btn btn-sm ${isLoaded ? 'is-loaded' : ''}" aria-pressed="${isLoaded ? 'true' : 'false'}" data-action="load-preset" data-id="${p.id}">${isLoaded ? icon('check', 14) : ''}<span>${esc(t(uiLang, isLoaded ? 'presets.loaded' : 'presets.load'))}</span></button>
               </div>
             </article>`;
           })
           .join('')}
       </div>
+      ${renderTray(uiLang, loaded.length)}
     `;
 
     const trInput = container.querySelector('#tr-input');
@@ -161,8 +204,10 @@ export function createPresetsView(ctx) {
           ctx.copyText(serializeQuery({ mode: p.mode, clauses: p.clauses }, gameLang, ctx.pokedex));
         } else if (act === 'load-preset') {
           const p = PRESETS.find((x) => x.id === el.dataset.id);
-          if (!p) return;
-          ctx.loadQuery({ mode: p.mode, clauses: JSON.parse(JSON.stringify(p.clauses)) });
+          if (p) togglePreset(p);
+        } else if (act === 'copy-loaded') {
+          ctx.copyText(serializeQuery(ctx.query, gameLang, ctx.pokedex));
+        } else if (act === 'open-builder') {
           ctx.setTab('builder');
         }
       });
