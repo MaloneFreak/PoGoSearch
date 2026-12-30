@@ -6,20 +6,26 @@ import { PRESETS } from '../src/data/presets.js';
 const preset = (id) => PRESETS.find((p) => p.id === id);
 const mix = (...ids) => ids.reduce((query, id) => addPreset(query, preset(id)), createEmptyState());
 
+// Two small presets that share a filter, so the real ones can change.
+const filter = (key, negated = false) => ({ terms: [{ kind: 'keyword', key, negated }] });
+const luckyTrade = { mode: 'storage', clauses: [filter('traded', true), filter('lucky', true)] };
+const tradeEvolve = { mode: 'storage', clauses: [filter('tradeevolve'), filter('traded', true)] };
+const both = () => addPreset(addPreset(createEmptyState(), luckyTrade), tradeEvolve);
+
 describe('several presets in one search', () => {
   it('asks for the filters of all of them', () => {
     expect(serializeQuery(mix('evolve-new', 'hundos'))).toBe('evolve&evolvenew&4*');
   });
 
   it('does not repeat a filter that two presets share', () => {
-    expect(serializeQuery(mix('lucky-years', 'trade-evolve'))).toBe('year2016-2019&!traded&!lucky&tradeevolve');
+    expect(serializeQuery(both())).toBe('!traded&!lucky&tradeevolve');
   });
 
   it('keeps the filters a removed preset shares with one that stays', () => {
-    const query = removePreset(mix('lucky-years', 'trade-evolve'), preset('lucky-years'), [preset('trade-evolve')]);
+    const query = removePreset(both(), luckyTrade, [tradeEvolve]);
     expect(serializeQuery(query)).toBe('!traded&tradeevolve');
-    expect(hasPreset(query, preset('trade-evolve'))).toBe(true);
-    expect(hasPreset(query, preset('lucky-years'))).toBe(false);
+    expect(hasPreset(query, tradeEvolve)).toBe(true);
+    expect(hasPreset(query, luckyTrade)).toBe(false);
   });
 
   it('starts over when the preset is for the other screen of the game', () => {
