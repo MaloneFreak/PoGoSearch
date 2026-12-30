@@ -411,3 +411,39 @@ test('loads a preset and translates a search', async ({ page }) => {
   await page.locator('[data-action="load-preset"][data-id="hundos"]').click();
   await expect(search(page)).toHaveText('4*');
 });
+
+test('loads several presets without leaving the screen', async ({ page }) => {
+  await openTab(page, 'Presets');
+  const load = (id) => page.locator(`[data-action="load-preset"][data-id="${id}"]`);
+  const tray = page.getByRole('region', { name: 'Loaded presets' });
+  await expect(tray).toHaveCount(0);
+
+  await load('evolve-new').scrollIntoViewIfNeeded();
+  const before = await load('evolve-new').boundingBox();
+  await load('evolve-new').click();
+  await expect(load('evolve-new')).toHaveAttribute('aria-pressed', 'true');
+  const after = await load('evolve-new').boundingBox();
+  expect(Math.abs(after.y - before.y)).toBeLessThan(2); // the page does not jump
+
+  await load('hundos').click();
+  await expect(tray).toContainText('2 presets loaded together');
+  await expect(tray).toBeInViewport({ ratio: 1 });
+  await expect(search(page)).toHaveText('evolve&evolvenew&4*');
+  await tray.getByRole('button', { name: 'Copy' }).click();
+  expect(await copied(page)).toBe('evolve&evolvenew&4*');
+
+  // A second tap takes only that preset out, and undo brings it back.
+  await load('evolve-new').click();
+  await expect(search(page)).toHaveText('4*');
+  await consoleButton(page, 'Undo').click();
+  await expect(search(page)).toHaveText('evolve&evolvenew&4*');
+
+  // The friend list does not understand Pokémon filters.
+  await load('friends-gifts').click();
+  await expect(page.locator('.toast')).toContainText(['Started a new search']);
+  await expect(tray).toContainText('1 preset loaded');
+
+  await tray.getByRole('button', { name: 'Open in builder' }).click();
+  await expect(page.locator('#cat-friends')).toBeVisible();
+  await expect(search(page)).toHaveText('giftable&interactable');
+});

@@ -60,6 +60,8 @@ There are 40 ready-made searches in eight categories:
 - Collection: shinies, backgrounds, XXL and XXS, last 24 hours, buddies
 - Friends: who you can gift, interact with, or lucky trade with
 
+Loading a search keeps you on the screen, so you can load several: they become one search that finds only what matches all of them. Tap a loaded one again to take it out.
+
 The translator takes any search string, detects its language, converts it between EN, PT-BR, ES, ES-LA and DE, and warns about common syntax mistakes.
 
 ### Saved searches
