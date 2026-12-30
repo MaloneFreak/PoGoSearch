@@ -18,6 +18,7 @@ import {
 import { getSpeciesIndex, normalizeText, serializeQuery } from '../core/queryEngine.js';
 import { loadStoredCsv, saveStoredCsv } from '../core/storage.js';
 import { exportCollectionCsv } from '../core/typedPokemon.js';
+import { createCandyCard } from './candyCard.js';
 import { esc } from './common.js';
 import { icon } from './icons.js';
 import { createRegisterForm } from './registerForm.js';
@@ -89,6 +90,7 @@ export function createCsvView(ctx) {
     getEntries: () => local.collection?.entries ?? [],
     onAdd: register.addAll,
   });
+  const candyCard = createCandyCard(ctx, { getCollection: () => local.collection });
   updateCollection();
 
   /** Joins the CSV with the Pokémon typed in the app. There is no collection while both are empty. */
@@ -251,6 +253,7 @@ export function createCsvView(ctx) {
           ? renderWishCard(uiLang)
           : `<div class="tip-note wish-tip">${icon('gift', 16)}<span>${esc(t(uiLang, 'csv.wish.intro'))}</span></div>`
       }
+      ${candyCard.render()}
       <div class="dropzone" id="csv-dropzone">
         <div class="drop-icon">${icon('upload', 24)}</div>
         <p class="drop-title">${esc(t(uiLang, 'csv.dropTitle'))}</p>
@@ -483,6 +486,7 @@ export function createCsvView(ctx) {
     };
     register.bind(container, redraw);
     screenshots.bind(container, redraw);
+    candyCard.bind(container, redraw);
 
     // File picker & drag/drop
     const fileInput = container.querySelector('#csv-file-input');
@@ -574,6 +578,7 @@ export function createCsvView(ctx) {
       if (!local.collection) return { mode: 'storage', clauses: [] };
       if (kind === 'owned') return buildOwnedSpeciesQuery(local.collection, ctx.pokedex, { useFamily: local.ownedFamily });
       if (kind === 'wish') return getWishQuery();
+      if (kind === 'candy') return candyCard.getQuery();
       if (kind === 'missingShiny') {
         return buildMissingShinyQuery(local.collection, ctx.pokedex, {
           region: local.shinyRegion,

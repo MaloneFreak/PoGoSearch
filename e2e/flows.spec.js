@@ -88,6 +88,28 @@ test('imports a CSV and makes a trade wish list', async ({ page }) => {
   await expect(page.getByText('mine.csv · 2 rows')).toBeVisible();
 });
 
+test('saves the candy that a better evolved Pokémon needs', async ({ page }) => {
+  await openTab(page, 'Collection');
+  const card = page.locator('#candy-card');
+  await card.getByRole('button', { name: 'Copy search for evolved' }).click();
+  expect(await copied(page)).toMatch(/^2,5,8,/);
+
+  await page.locator('#csv-file-input').setInputFiles({
+    name: 'mine.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Dex,Name,CP,Atk IV,Def IV,Sta IV\n4,Charmander,300,1,2,3\n5,Charmeleon,900,15,15,14\n148,Dragonair,1500,14,14,14\n'),
+  });
+  await expect(card).toContainText('Charmander only shows up with 125 candies or more');
+  await card.getByRole('button', { name: 'Copy string' }).click();
+  expect(await copied(page)).toBe('evolve&!4,countcandy125-&!147,countcandy125-');
+
+  await card.getByRole('checkbox', { name: 'Dragonair' }).uncheck();
+  await page.reload(); // the choice stays on the device
+  await openTab(page, 'Collection');
+  await card.getByRole('button', { name: 'Copy string' }).click();
+  expect(await copied(page)).toBe('evolve&!4,countcandy125-');
+});
+
 test('registers Pokémon by typing', async ({ page }) => {
   await openTab(page, 'Collection');
   const species = page.getByLabel('Pokémon', { exact: true });

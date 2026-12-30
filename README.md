@@ -39,6 +39,7 @@ Register your Pokémon in the app, import them from a file, or do both. Everythi
 - Manual column mapping for other layouts
 - Downloadable templates and a sample file to try it out
 - Trade wish list: a search with the species (or shinies) you are missing, for a friend to paste in their own game and see what they can give you. It is written in the friend's game language and leaves out what cannot be traded. You can send it as text or as a link.
+- Evolve without spending the wrong candy: a whole evolution line shares its candy, so evolving a Charmander for 25 can take what a better Charmeleon needs. The app finds the evolved Pokémon in your collection that still need candy and writes a search of what can evolve now, where Charmander only shows up with 125 candies or more. You choose which ones deserve the candy
 - Generates searches for the species you own (by Pokédex number or `+family`), missing shinies, safe cleanup of duplicates, and rows you pick by hand, including Pokédex number plus exact CP
 
 ### Raid counters
@@ -93,6 +94,7 @@ npm test             # run the unit tests (Vitest)
 npm run e2e          # build the app and run the browser tests (Playwright)
 npm run build        # build the production bundle into dist/
 npm run gen:pokedex  # optional: rebuild src/data/pokedex.json from PokeAPI data (needs internet)
+npm run gen:evolutions  # optional: rebuild src/data/evolutionLines.json from the game's own data (needs internet)
 ```
 
 The browser tests need a one-time `npx playwright install chromium webkit`. They run the production build as an Android phone (Chromium) and as an iPhone (WebKit, the engine of Safari).

@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "vite build && playwright test",
-    "gen:pokedex": "node scripts/generate-pokedex.mjs"
+    "gen:pokedex": "node scripts/generate-pokedex.mjs",
+    "gen:evolutions": "node scripts/generate-evolutions.mjs"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
